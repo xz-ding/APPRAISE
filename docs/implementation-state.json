@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-11-27",
+  "as_of": "2026-11-28",
   "status": "published_and_public_colab_verified",
   "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
   "repository": "xz-ding/APPRAISE",
@@ -966,5 +966,409 @@
     "status": "blocked_by_colab_gpu_usage_limit",
     "allocation_attempts": 1,
     "next_action": "When free T4 allocation is available, run the plan's peptide and miniprotein runtime and format checks."
+  },
+  "current_release": {
+    "as_of": "2026-11-28",
+    "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
+    "status": "published_and_verified",
+    "package_pr": "https://github.com/xz-ding/APPRAISE/pull/5",
+    "package_merge": "2152029a8cec4d280e63c7e16c7ab4c099ce7569",
+    "activation_pr": "https://github.com/xz-ding/APPRAISE/pull/6",
+    "activation_merge": "7a1ca9289381e9dd7656fe3659a5d51a08fc4ae5",
+    "publication": {
+      "tag": "v1.4.0",
+      "pypi_url": "https://pypi.org/project/appraise/1.4.0/",
+      "workflow": "https://github.com/xz-ding/APPRAISE/actions/runs/46158945514/attempts/2",
+      "files": {
+        "appraise-1.4.0-py3-none-any.whl": "587d164f106a8c81ef5b0c94c9c777ec9f3c5cb24b0108fc3ba4e43b7bd2a516",
+        "appraise-1.4.0.tar.gz": "bff19175a4a1978a45c703660693eeaa20362848272907b660719b33e80d7ad3"
+      },
+      "first_attempt": "GitHub environment restricted deployment to v1.3.2 before the exact v1.4.0 tag was added.",
+      "github_release": "https://github.com/xz-ding/APPRAISE/releases/tag/v1.4.0",
+      "fresh_pypi_examples": {
+        "b2ar-reference": {
+          "jobs": 36,
+          "structures": 180,
+          "measurements": 360,
+          "order": [
+            "Nb6B9",
+            "Nb6A5",
+            "Nb6A9",
+            "Nb6A10",
+            "Nb6B11",
+            "Nb80"
+          ],
+          "comparison": {
+            "experimental_order": [
+              "Nb6B9",
+              "Nb6A9",
+              "Nb6A5",
+              "Nb6B11",
+              "Nb6A10",
+              "Nb80"
+            ],
+            "historical_order": [
+              "Nb6B9",
+              "Nb6A5",
+              "Nb6A9",
+              "Nb6A10",
+              "Nb6B11",
+              "Nb80"
+            ],
+            "ranks": {
+              "Nb6B9": 1.0,
+              "Nb6A9": 3.0,
+              "Nb6A5": 2.0,
+              "Nb6B11": 5.0,
+              "Nb6A10": 4.0,
+              "Nb80": 6.0
+            },
+            "spearman_rho": 0.8857142857142858,
+            "historical_rho": 0.8857142857142857,
+            "delta_from_historical": 1.1102230246251565e-16,
+            "minimum_rho": 0.8285714285714286,
+            "meets_ranking_criterion": true,
+            "evidence": "published AlphaFold2 measurements"
+          },
+          "ranking_sha256": "d70c793d704f3f640a9a8123a0584fdade2bcea548931d4dc3b12bc31340c96c"
+        },
+        "b2ar-saved": {
+          "jobs": 2,
+          "structures": 10,
+          "measurements": 20,
+          "order": [
+            "Nb6B9",
+            "Nb80"
+          ],
+          "comparison": null,
+          "ranking_sha256": "e64e5e1fda63cde6d5d5803bd8e8f75fc7f7704990563f4e0a1cc870a9b911d1"
+        }
+      }
+    },
+    "candidate": {
+      "source": "15ab3512702a479153362f3966324a6583f1b5f0",
+      "notebook_revision": "79acf31621d693461499cd77a1192afe6f4e4c52",
+      "ci": "https://github.com/xz-ding/APPRAISE/actions/runs/46158439429",
+      "colab_cpu_custom": {
+        "status": "passed",
+        "engine": "structures",
+        "setup_seconds": 32.39,
+        "elapsed_seconds": 31.893,
+        "structures": 2,
+        "measurements": 4,
+        "run_id": "9f2b158f-1901-49f2-9514-56f2b10e507c",
+        "artifact_sha256": {
+          "measurements.csv": "305d1e60ba80e954c21cc1db9cd3b76f7f312bd439e78a8f66c40b023354ad31",
+          "ranking.csv": "7b9815b83ff3b5be7484598a47f5ec408f223d040992a3bb5dbfc3dd9aed2449",
+          "heatmap.png": "968830bcc478324cf568085b235b1138b4416b14cba0e6a568bc8aa9e914fb11"
+        }
+      },
+      "optional_amber_smoke": {
+        "status": "passed",
+        "colabfold": "1.6.3",
+        "openmm": "8.6.1",
+        "pdbfixer": "1.12.0",
+        "chains": [
+          "A",
+          "B",
+          "C"
+        ],
+        "seconds": 59.171,
+        "platform": "Colab CPU",
+        "iteration_limit": 1,
+        "template_binaries": [
+          "hhsearch",
+          "kalign"
+        ]
+      }
+    },
+    "activation_ci": {
+      "url": "https://github.com/xz-ding/APPRAISE/actions/runs/46159139287",
+      "tests_passed": 48,
+      "subtests_passed": 8
+    },
+    "public_colab_cpu": {
+      "status": "passed",
+      "url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb",
+      "notebook_git_blob": "f84bd67944a263ca68a89816895892bd61f3c577",
+      "ranking": [
+        "Nb6B9",
+        "Nb80"
+      ],
+      "source": "PyPI",
+      "version": "1.4.0",
+      "setup_seconds": 12.44,
+      "elapsed_seconds": 59.937,
+      "run_id": "13f680c6-b89f-4d67-8062-cf5ccf739573",
+      "python": "3.13.18",
+      "runtime_image": "release-colab-external-images_20261118-060058_RC00",
+      "predictions": 10,
+      "measurements": 20,
+      "sha256": {
+        "heatmap.png": "dce83c2fe218a2fa11d3f02d302836f744d55fa8c2be9f1f86eb3b23317571db",
+        "measurements.csv": "652d9e8891d6159e96b0d12ba768c61c28bf09aaf36e7dedf46b7506808b8629",
+        "ranking.csv": "e64e5e1fda63cde6d5d5803bd8e8f75fc7f7704990563f4e0a1cc870a9b911d1"
+      },
+      "result_sha256": "83fd9bf9568df52ca75b785a2022a7640e78fbf60ea990b86cfa4094f448f483"
+    },
+    "short_protein_replay": [
+      {
+        "case": "peptide",
+        "total_residues": 344,
+        "rows_reproduced": 2,
+        "archive_sha256": "d29f13e6ef5683d98b4dfaa6ca7bfc65c13cef5374979a0d953dacca786e15bc"
+      },
+      {
+        "case": "miniprotein",
+        "total_residues": 395,
+        "rows_reproduced": 2,
+        "archive_sha256": "db6d2203e0b9be9b5aad27e1a0e58ef0ee741429b362a6a69529b82083b31fa1"
+      }
+    ],
+    "benchmark_audit": {
+      "all_japanfold_benchmark": {
+        "order": [
+          "Nb6B9",
+          "Nb6A9",
+          "Nb6A5",
+          "Nb6B11",
+          "Nb80",
+          "Nb6A10"
+        ],
+        "spearman_rho": 0.942857142857143,
+        "nb80_rank": 5.0,
+        "structures": 180,
+        "measurements": 360,
+        "meets_ranking_criterion": false
+      },
+      "mixed_backend_benchmark": {
+        "order": [
+          "Nb6B9",
+          "Nb6A9",
+          "Nb6A5",
+          "Nb80",
+          "Nb6B11",
+          "Nb6A10"
+        ],
+        "spearman_rho": 0.8285714285714287,
+        "nb80_rank": 4.0,
+        "structures": 180,
+        "measurements": 360,
+        "meets_ranking_criterion": false
+      },
+      "published_alphafold2": {
+        "order": [
+          "Nb6B9",
+          "Nb6A5",
+          "Nb6A9",
+          "Nb6A10",
+          "Nb6B11",
+          "Nb80"
+        ],
+        "spearman_rho": 0.8857142857142858,
+        "nb80_rank": 6.0,
+        "structures": 180,
+        "measurements": 360,
+        "meets_ranking_criterion": true
+      },
+      "budget": {
+        "authorized_usd": 20,
+        "spent_usd": 0.194861,
+        "additional_spend_usd": 0
+      }
+    },
+    "public_colab_custom": {
+      "status": "passed",
+      "source": "PyPI",
+      "version": "1.4.0",
+      "setup_seconds": 9.1,
+      "elapsed_seconds": 14.932,
+      "run_id": "5b4fd3ac-9372-4350-84a3-56401a95f53d",
+      "python": "3.13.18",
+      "runtime_image": "release-colab-external-images_20261118-060058_RC00",
+      "predictions": 2,
+      "measurements": 4,
+      "sha256": {
+        "heatmap.png": "968830bcc478324cf568085b235b1138b4416b14cba0e6a568bc8aa9e914fb11",
+        "measurements.csv": "305d1e60ba80e954c21cc1db9cd3b76f7f312bd439e78a8f66c40b023354ad31",
+        "ranking.csv": "7b9815b83ff3b5be7484598a47f5ec408f223d040992a3bb5dbfc3dd9aed2449"
+      },
+      "result_sha256": "f8020c209dad3c503f167e82863efab0ba71b3ac79c2a2dca6b7cca1d1da4e94"
+    },
+    "public_colab_gpu": {
+      "status": "passed",
+      "appraise_version": "1.3.2",
+      "source": "PyPI",
+      "gpu_tier": "free Colab",
+      "runtime": {
+        "colab_release": "release-colab-external-images_20261118-060058_RC00",
+        "gpu": {
+          "compute_cap": "7.5",
+          "driver_version": "580.82.07",
+          "memory.free": "14913",
+          "memory.total": "15360",
+          "name": "Tesla T4"
+        },
+        "packages": {
+          "appraise": "1.3.2",
+          "colabfold": "1.6.3",
+          "colabfold-binaries": "0.1.0",
+          "dm-haiku": "0.0.17",
+          "huggingface-hub": "1.33.0",
+          "jax": "0.11.1",
+          "jax-cuda13-plugin": "0.11.1",
+          "jaxlib": "0.11.1",
+          "numpy": "2.4.6",
+          "nvidia-cuda-runtime-cu12": "12.9.79",
+          "openmm": "8.6.1",
+          "pandas": "2.2.3",
+          "pymol-open-source": "3.2.0a0.post5859"
+        },
+        "platform": "linux",
+        "python": "3.13.16",
+        "system_memory_bytes": 13605810176
+      },
+      "protocol": {
+        "colabfold": "84c27d9cc500489fd9b97545d2325b9d00f251d5",
+        "engine": "AlphaFold2-multimer v2",
+        "msa": "mmseqs2_uniref_env",
+        "recycles": 3,
+        "relax": false,
+        "templates": true
+      },
+      "ordered_inputs": 2,
+      "predictions": 10,
+      "measurements": 20,
+      "ranking": [
+        "Nb6B9",
+        "Nb80"
+      ],
+      "run_id": "84c95c08-d902-4256-b2a8-b157d9801f24",
+      "setup_seconds": 36.5,
+      "elapsed_seconds": 3089.279,
+      "peak_mib": 3467,
+      "median_model_command_seconds": 299.8485,
+      "sha256": {
+        "heatmap.png": "d723c9c477864dfc230cee2e142a5d188e865d17d6c4bc963de0ef70bc4a3237",
+        "measurements.csv": "f7176250cdeafeef635f111ac43531e516113eb7e7582eea68e6aae92313293c",
+        "ranking.csv": "60278f416dfabe9e143a72d2d0a0fb6363c2a348cb97805137d995e878cb1b11"
+      },
+      "result_sha256": "d0554e2ae9c0a10964159ae168c572030aafbbf50b8f25576a2dfac9ef323b0e",
+      "manifest_sha256": "ebe794278ba6a65d38bdc80d8cbfa6d0020db0a7a2bc01fc594f71188f9999f5",
+      "structure_hashes": {
+        "b2AR_and_Nb6B9_vs_Nb80/1": "6dcdb73cfde285f80378edbc6f680d9268e1868d0edf241ccbb114e56762bcd9",
+        "b2AR_and_Nb6B9_vs_Nb80/2": "74bdaaffabcb31ba0589791122e8275387912b0e76c3dec1056f40b7d895f432",
+        "b2AR_and_Nb6B9_vs_Nb80/3": "d9623a7f67e9f89c5bbee70bb9a38a3ba30fea8017d71b9a3fd06a09c5df9888",
+        "b2AR_and_Nb6B9_vs_Nb80/4": "27d648ce05fc1e972094d9bf0ecbfdd1f2927c8d52e54a5c012702e9c23ac0cd",
+        "b2AR_and_Nb6B9_vs_Nb80/5": "0088ac055729669e562dd6bf29a1a2bb83b16f89106e1884fa9a9fec75ed13d2",
+        "b2AR_and_Nb80_vs_Nb6B9/1": "6f30fe643a6da1845642f2427bd4473b9444b2668831459bbaa09edeaeae6b4d",
+        "b2AR_and_Nb80_vs_Nb6B9/2": "4894e0e8d1f4c06789eea4e6687f264fe23953b3b968ea7a54b2f1e7463c3378",
+        "b2AR_and_Nb80_vs_Nb6B9/3": "84d1ecdb8dde1c3a70b8ab98c8c97249fa998cbddaa55e2d7843f6392875d77e",
+        "b2AR_and_Nb80_vs_Nb6B9/4": "82ce30688bec2440b309bdf2a7d0a632c9fa2b13367d7865b6d017a490efd3e3",
+        "b2AR_and_Nb80_vs_Nb6B9/5": "6035a256e2bd413c39a0a5b98275b4196e57ec72c720166f05c39939f10258fc"
+      }
+    },
+    "custom_adapter_check": {
+      "release": "1.4.0",
+      "execution": "CPU fixture with a stubbed model subprocess",
+      "adapters": {
+        "colabfold": {
+          "chain_lengths": [
+            10,
+            20,
+            314
+          ],
+          "ordered_chain_ids": [
+            "A",
+            "B",
+            "C"
+          ],
+          "protocol_serialization": "passed"
+        },
+        "esmfold2-fast": {
+          "chain_lengths": [
+            10,
+            20,
+            314
+          ],
+          "ordered_chain_ids": [
+            "A",
+            "B",
+            "C"
+          ],
+          "protocol_serialization": "passed"
+        }
+      }
+    },
+    "released_custom_t4": {
+      "status": "passed",
+      "appraise_version": "1.4.0",
+      "source": "PyPI",
+      "run_id": "e272463d-11a5-49e9-803e-318d13e659e8",
+      "elapsed_seconds": 704.713,
+      "setup_seconds": 18.753,
+      "predictions": 2,
+      "measurements": 4,
+      "runtime": {
+        "colab_release": "release-colab-external-images_20261118-060058_RC00",
+        "gpu": {
+          "compute_cap": "7.5",
+          "driver_version": "580.82.07",
+          "memory.free": "14913",
+          "memory.total": "15360",
+          "name": "Tesla T4"
+        },
+        "packages": {
+          "alphafold3-colabfold": "3.1.20",
+          "appraise": "1.4.0",
+          "dm-haiku": "0.0.17",
+          "huggingface-hub": "1.33.0",
+          "jax": "0.11.1",
+          "jax-cuda13-plugin": "0.11.1",
+          "jaxlib": "0.11.1",
+          "numpy": "2.4.6",
+          "nvidia-cuda-runtime-cu12": "12.9.79",
+          "pandas": "2.2.3",
+          "pymol-open-source": "3.2.0a0.post5859",
+          "tokamax": "0.0.11"
+        },
+        "platform": "linux",
+        "python": "3.13.16",
+        "system_memory_bytes": 13605810176
+      },
+      "protocol": {
+        "attention": "xla",
+        "engine": "ColabFold2 preview ESMFold2-Fast",
+        "implementation": "3e1e1c19b304dd318e5b59c570ee9c91862b1dd5",
+        "port_version": "3.1.20",
+        "preview": "eb061aa6706959fdffe15e86d27ca08083d6ed8d",
+        "recycles": 10,
+        "samples_per_seed": 1,
+        "sampling_steps": 15,
+        "tower": "esmc",
+        "tower_loader_sha256": "304ed05b7717130cdfff74f9f1ce80efcde1c08d3b37b1dc42dddc8a66379efc",
+        "weight_storage": "int8",
+        "weights_repo": "sokrypton/af3-any-model",
+        "weights_revision": "6527d516857d9006063536809505951e2c30df9f"
+      },
+      "max_complex_residues": 344,
+      "ranking_order": [
+        "TrpCageTC5b",
+        "Chignolin"
+      ],
+      "peak_mib": 11331,
+      "runtime_note": "The first prediction continued with XLA after the optional Tokamax autotuner reported an MLIR API error.",
+      "sha256": {
+        "measurements.csv": "cf5c20987736075363cbb86d4edbac7a00ec0020fbc2cbfe910656c6b09aed9c",
+        "ranking.csv": "c97e87bc720517f4a0a64a7716970625833e5b8d8468edb7c96d6001db4e247c",
+        "heatmap.png": "bf1b51a53a3a69bb9e44abb9fd1894802d62ba8687e2a66fd6abbcdac7988742"
+      }
+    },
+    "version": "1.4.0",
+    "follow_ups": {
+      "esmfold2": "Retain ESMFold2-Fast as experimental. The hosted six-nanobody panel missed the last-place criterion.",
+      "japanfold": "The support guide records a future native API workflow for submission, monitoring, spending, and downstream scoring.",
+      "skempi": "The eligibility and analysis protocol in section 7 is a follow-up beyond the first-release qualification."
+    }
   }
 }
