@@ -28,7 +28,7 @@ The historical reference uses 36 ordered inputs, five archived structures per in
 
 ## Select a subset from a candidate CSV
 
-The new runner accepts the manuscript's `peptide_name` and `peptide_seq` columns for subsets of the six published nanobodies. For example, create a two-row CSV in the same format and preview both reciprocal jobs.
+The `b2ar-panel` preset accepts the manuscript's `peptide_name` and `peptide_seq` columns for subsets of the six published nanobodies. For example, create a two-row CSV in the same format and preview both reciprocal jobs.
 
 ```python
 import csv
@@ -54,6 +54,66 @@ python -m appraise run --example b2ar-panel --candidates-csv my-nanobodies.csv -
 ```
 
 The preset checks the 314-residue activated β₂AR construct and both 120-residue nanobodies. It uses the N terminus as the membrane anchor. Dmax is the maximum dimension of the receptor in ångströms. The axial ratio describes the major and minor axes of its fitted ellipsoid. The published values are 93.8 Å and 2.23, with a reported minor radius of 21 Å. The two-candidate structures have 554 residues and three protein chains. Other receptor constructs require their own geometry and justified anchor. [Construct and measurement sources](../appraise/examples/b2ar/SOURCE.md)
+
+## Run your own pairwise panel
+
+APPRAISE 1.4.0 adds custom inputs to the shared Python, command-line, and Colab runner. Supply a candidate CSV with `peptide_name` and `peptide_seq` columns and a receptor CSV with one exact construct. For compatibility, the receptor CSV can use the original manuscript column names. If it contains multiple receptor rows, select one by its original name with `--receptor-name`.
+
+| Receptor CSV field | Value |
+|---|---|
+| `receptor_name` | A short label used in the job name. Spaces become hyphens. |
+| `receptor_seq` | The full single-chain sequence of the modeled construct. |
+| `anchor_site` | The biologically justified N terminus, C terminus, or a numbered residue in this construct. Enter `N-term`, `C-term`, or the sequence position. Saved models using a numbered anchor must use that sequence numbering. |
+| `dmax_angstrom` | The maximum dimension of the modeled receptor, in ångströms. |
+| `axial_ratio` | The ratio of the major and minor axes of the fitted receptor ellipsoid. |
+| `rminor_angstrom` | The minor radius of that ellipsoid, in ångströms. APPRAISE uses this value to scale the pocket depth. |
+
+The verified β₂AR preset fills all four geometry fields when the supplied sequence exactly matches and the geometry fields are blank. Other constructs require their own measured geometry and an anchor justified by the system being studied.
+
+This example writes both inputs for the published activated β₂AR construct and the two peptide runtime controls. It uses an explicit anchor and geometry. The preview reports two reciprocal inputs and 344 residues per model.
+
+```python
+import csv
+from appraise.nanobody import panel
+from appraise.runner import RunConfig, preflight
+
+with open("candidates.csv", "w", newline="") as stream:
+    csv.writer(stream).writerows([
+        ["peptide_name", "peptide_seq"],
+        ["Chignolin", "GYDPETGTWG"],
+        ["TrpCageTC5b", "NLYIQWLKDGGPSSGRPPPS"],
+    ])
+with open("receptor.csv", "w", newline="") as stream:
+    csv.writer(stream).writerows([
+        ["receptor_name", "receptor_seq", "anchor_site", "dmax_angstrom", "axial_ratio", "rminor_angstrom"],
+        ["b2AR", panel()["receptor"]["sequence"], "N-term", 93.8, 2.23, 21.0],
+    ])
+
+config = RunConfig(example="custom", engine="esmfold2-fast", output_dir="runs/peptide-controls",
+                   candidates_csv="candidates.csv", receptor_csv="receptor.csv",
+                   predictions_per_input=1, seed=0)
+print(preflight(config)["expected_predictions"])  # 2
+```
+
+In a prepared GPU environment, run `run(config)` from `appraise.runner` or use the equivalent command. Add `--preview` to check the configuration and workload before running it.
+
+```sh
+python -m appraise run --example custom --engine esmfold2-fast --candidates-csv candidates.csv \
+  --receptor-csv receptor.csv --predictions-per-input 1 --seed 0 --output runs/peptide-controls
+```
+
+In Colab, choose **My CSV files** and the folding engine, upload the two CSVs using the Files sidebar, and enter their paths in **Custom files**. Choose **Runtime → Run all** to preview the workload and run the competition. Use **Saved structures on CPU** to score predictions already on disk. Supply the prediction folder and its folding engine. Use one engine and protocol for the whole panel, and confirm that the B-factor column contains model pLDDT in units of 0–100. Automatic GPU selection remains scoped to the published β₂AR nanobody panel.
+
+For saved predictions, keep the APPRAISE job names in the filenames or parent directories. This example expects one structure for `b2AR_and_Chignolin_vs_TrpCageTC5b` and one for the reverse order. The runner reads PDB or mmCIF files and checks the exact receptor and candidate sequences. When sequences repeat across chains, use `--structure-chains A,B,C` or the equivalent Colab field to declare the producer's actual candidate 1, candidate 2, and receptor chain IDs.
+
+```sh
+python -m appraise score --example custom --candidates-csv candidates.csv --receptor-csv receptor.csv \
+  --structures predictions --confidence plddt-100 --model-source "ESMFold2-Fast" \
+  --predictions-per-input 1 --output runs/saved-controls
+python -m appraise resume --run-dir runs/saved-controls
+```
+
+Each run keeps normalized CSVs and verifies model checksums when resuming. Keep imported predictions available to recover missing or damaged copies. For a different panel, geometry, engine, or prediction count, choose a separate output directory. The runner schedules reciprocal pairwise comparisons. The advanced manual notebook includes pooled competition and other existing paths. These two folding controls exercise the workflow. Their ranking has no affinity labels. [Measured runtime](implementation-status.md#peptide-and-miniprotein-runtime-checks)
 
 ## Fresh predictions and interpretation
 

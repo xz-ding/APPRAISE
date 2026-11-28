@@ -282,3 +282,85 @@ def test_backend_requests_one_identifiable_sample_on_resume(tmp_path, monkeypatc
     monkeypatch.setattr(nanobody_models, "_checked_command", fake_command)
     model, conf, usage = nanobody_models.predict(engine, job, ["Nb80", "Nb80"], 3, 17, work, tmp_path / "log")
     assert model.is_file() and read(conf)["iptm"] == 0.5 and usage["elapsed_seconds"] == 1
+
+
+def test_custom_saved_panel_scores_resumes_and_records_exact_inputs(tmp_path):
+    pytest.importorskip("pymol")
+    from csv import writer
+
+    spec = panel()
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    paths = {}
+    for left, right, published_left, published_right in (
+        ("01", "Beta", "Nb6B9", "Nb80"), ("Beta", "01", "Nb80", "Nb6B9"),
+    ):
+        original = next(name for name in spec["structures"] if name.startswith(f"b2AR_and_{published_left}_vs_{published_right}_"))
+        target = source_dir / f"receptor-example_and_{left}_vs_{right}_unrelaxed_model_1.pdb"
+        target.write_bytes(gzip.decompress(resource(original + ".gz").read_bytes()))
+        paths[left] = target
+    (source_dir / "notes.txt").write_text("Unrelated file")
+    csv_path = tmp_path / "candidates.csv"
+    with csv_path.open("w", newline="") as stream:
+        writer(stream).writerows([["peptide_name", "peptide_seq"],
+                                 ["01", spec["candidates"]["Nb6B9"]], ["Beta", spec["candidates"]["Nb80"]]])
+    receptor = tmp_path / "construct.csv"
+    with receptor.open("w", encoding="utf-8-sig", newline="") as stream:
+        writer(stream).writerows([
+            ["Receptor name", "Sequence used for modeling", "Anchor site", "Dmax (Å) (HullRad measurement)",
+             "Axial ratio * (HullRad measurement)", "Rminor (Å)"],
+            ["receptor example", spec["receptor"]["sequence"], "N-terminus", 93.8, 2.23, 21.0],
+        ])
+    directory = tmp_path / "run"
+    cmd = [sys.executable, "-m", "appraise", "score", "--example", "custom",
+           "--candidates-csv", str(csv_path), "--receptor-csv", str(receptor), "--structures", str(source_dir),
+           "--predictions-per-input", "1", "--output", str(directory)]
+    missing_confidence = subprocess.run(cmd + ["--preview"], capture_output=True, text=True)
+    assert missing_confidence.returncode == 1 and "pLDDT" in json.loads(missing_confidence.stdout)["error"]
+    command = cmd + ["--confidence", "plddt-100", "--model-source", "AlphaFold2-multimer", "--structure-chains", "B,C,D"]
+    preview = subprocess.run(command + ["--preview"], capture_output=True, text=True, check=True)
+    assert json.loads(preview.stdout)["expected_predictions"] == 2
+    response = subprocess.run(command, capture_output=True, text=True)
+    assert response.returncode == 0, response.stdout + response.stderr
+    result = json.loads(response.stdout)
+    assert result["selected_engine"] == "structures" and result["completed_measurements"] == 4
+    assert pd.read_csv(directory / "ranking.csv").peptide_name.tolist() == ["01", "Beta"]
+    manifest = read(directory / "run_manifest.json")
+    assert manifest["settings"]["protocol"]["source"] == "AlphaFold2-multimer"
+    assert manifest["settings"]["receptor"]["anchor"] == "N-term"
+    assert manifest["settings"]["receptor"]["rminor_angstrom"] == 21.0
+    assert all(entry["observed_chains"] == ["B", "C", "D"] for entry in manifest["samples"].values())
+    original_bytes = paths["01"].read_bytes()
+    paths["01"].write_bytes(b"changed")
+    reused = runner.resume(directory)
+    assert reused["status"] == "complete" and reused["run_id"] == result["run_id"]
+    assert reused["artifacts"] == result["artifacts"]
+    retained = directory / manifest["samples"]["receptor-example_and_01_vs_Beta/1"]["structure"]
+    retained.write_text("unexpected change")
+    assert runner.resume(directory)["status"] == "failed"
+    paths["01"].write_bytes(original_bytes)
+    assert runner.resume(directory)["status"] == "complete"
+
+
+def test_custom_preflight_uses_exact_construct_and_established_engine_policy(tmp_path, monkeypatch):
+    from csv import writer
+
+    spec = panel()
+    hardware = {"colab_release": "test-image", "gpu": {"name": "Tesla T4", "memory.free": "15100"}, "packages": {}}
+    monkeypatch.setattr(runner, "runtime", lambda: hardware)
+    candidates = tmp_path / "panel.csv"
+    candidates.write_text("peptide_name,peptide_seq\nChignolin,GYDPETGTWG\nTC5b,NLYIQWLKDGGPSSGRPPPS\n")
+    receptor = tmp_path / "receptor.csv"
+    def write_receptor(sequence):
+        with receptor.open("w", newline="") as stream:
+            writer(stream).writerows([["receptor_name", "receptor_seq"], ["b2AR", sequence]])
+    write_receptor(spec["receptor"]["sequence"])
+    config = runner.RunConfig(example="custom", candidates_csv=candidates, receptor_csv=receptor, predictions_per_input=1)
+    preview = runner.preflight(config)
+    assert preview["settings"]["engine"] == "auto"
+    assert preview["max_complex_residues"] == 344
+    assert preview["expected_predictions"] == 2
+    assert preview["settings"]["receptor"] == spec["receptor"]
+    write_receptor(spec["receptor"]["sequence"][:-1])
+    with pytest.raises(ValueError, match="exact receptor construct"):
+        runner.preflight(config)

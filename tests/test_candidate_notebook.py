@@ -18,7 +18,7 @@ def test_cpu_setup_skips_all_folding_installs(tmp_path):
     namespace = dict(engine="reference", fresh=False, project=tmp_path, workflow="Published six-nanobody measurements",
                      Path=Path, subprocess=subprocess, sys=sys, time=time, json=json)
     def receipt(*args, **kwargs):
-        return json.dumps({"source": namespace["revision"], "version": "1.3.2", "python": "3.12"})
+        return json.dumps({"source": namespace["revision"], "version": "1.4.0", "python": "3.12"})
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as calls, patch("subprocess.check_output", receipt):
         exec(compile(source("install"), "install", "exec"), namespace)
     args = [str(arg) for call in calls.call_args_list for arg in call.args[0]]

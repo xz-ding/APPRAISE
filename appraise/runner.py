@@ -1,7 +1,6 @@
-"""Run and resume the published β₂AR nanobody competitions."""
+"""Run and resume APPRAISE pairwise competitions."""
 
 import contextlib
-import csv
 import fcntl
 import gzip
 import hashlib
@@ -20,9 +19,14 @@ from pathlib import Path
 import pandas as pd
 
 from . import __version__
+from . import competition_inputs
 from .nanobody import comparison, evaluate, ordered_inputs, panel, reference_measurements, resource
 from .nanobody_models import PROTOCOLS, predict, runtime
 from .utilities import SCORE_MATRIX_CMAP
+
+
+# These published jobs use identical inference settings and bytes in the generalized adapter.
+_RELEASE_132_INFERENCE = "b2ar-structure-v1/1824a0c17d1b82eb403a7b280596c10dec007c59a83b6c9afbad5f35cb29c8e6"
 
 
 @dataclass(frozen=True)
@@ -33,6 +37,12 @@ class RunConfig:
     predictions_per_input: int = 5
     seed: int = 0
     candidates_csv: str | None = None
+    receptor_csv: str | None = None
+    receptor_name: str | None = None
+    structures_dir: str | None = None
+    confidence: str | None = None
+    model_source: str | None = None
+    structure_chains: str | None = None
 
 
 class RunIssue(Exception):
@@ -84,12 +94,18 @@ def _now():
 def _configuration(config):
     spec = panel()
     known = spec["candidates"]
-    if config.example not in {"b2ar-two", "b2ar-saved", "b2ar-reference", "b2ar-six", "b2ar-panel"}:
-        raise ValueError("Choose b2ar-two, b2ar-saved, b2ar-reference, b2ar-six or b2ar-panel.")
+    custom = config.example == "custom"
+    if config.example not in {"b2ar-two", "b2ar-saved", "b2ar-reference", "b2ar-six", "b2ar-panel", "custom"}:
+        raise ValueError("Choose b2ar-two, b2ar-saved, b2ar-reference, b2ar-six, b2ar-panel or custom.")
     if type(config.predictions_per_input) is not int or not 1 <= config.predictions_per_input <= 5:
         raise ValueError("predictions_per_input must be an integer from 1 through 5.")
     if type(config.seed) is not int or not 0 <= config.seed <= 2**31 - 5:
         raise ValueError("seed must be a nonnegative 31-bit integer with room for five samples.")
+    if not custom and any((config.receptor_csv, config.receptor_name, config.structures_dir, config.confidence,
+                               config.model_source, config.structure_chains)):
+        raise ValueError("Choose custom to supply a receptor or saved predictions.")
+    receptor = spec["receptor"]
+    sequences = known
     archived = config.example == "b2ar-reference"
     full = config.example == "b2ar-six" or archived
     if full and config.predictions_per_input != 5:
@@ -98,19 +114,39 @@ def _configuration(config):
     if config.example == "b2ar-panel":
         if not config.candidates_csv:
             raise ValueError("Supply --candidates-csv with peptide_name and peptide_seq columns.")
-        with Path(config.candidates_csv).open(encoding="utf-8-sig", newline="") as stream:
-            rows = list(csv.DictReader(stream))
+        rows = competition_inputs.csv_rows(config.candidates_csv, ("peptide_name", "peptide_seq"))
         names = [row.get("peptide_name", "").strip() for row in rows]
         if len(names) < 2 or len(set(names)) != len(names):
             raise ValueError("Select at least two distinct published β₂AR nanobodies.")
         for name, row in zip(names, rows):
             if name not in known or row.get("peptide_seq", "").strip().upper() != known[name]:
                 raise ValueError(f"Name or exact published β₂AR sequence mismatch for {name!r}.")
+    elif custom:
+        if not config.candidates_csv or not config.receptor_csv:
+            raise ValueError("Supply --candidates-csv and --receptor-csv for a custom panel.")
+        receptor = competition_inputs.receptor(config.receptor_csv, config.receptor_name, receptor)
+        sequences = competition_inputs.candidates(config.candidates_csv)
+        names = list(sequences)
     elif config.candidates_csv:
-        raise ValueError("Choose b2ar-panel to use a candidates CSV.")
-    if config.engine not in {"auto", "saved", "reference", "colabfold", "esmfold2-fast"}:
-        raise ValueError("Choose auto, colabfold, esmfold2-fast, saved or reference.")
+        raise ValueError("Choose b2ar-panel or custom to use a candidates CSV.")
+    if config.engine not in {"auto", "saved", "reference", "colabfold", "esmfold2-fast", "structures"}:
+        raise ValueError("Choose auto, colabfold, esmfold2-fast, saved, reference or structures.")
     engine = config.engine
+    structure_chains = []
+    if custom and config.structures_dir:
+        if engine not in {"auto", "structures"} or config.seed != 0:
+            raise ValueError("Saved predictions use the structures engine and retain their existing sample identities.")
+        if config.confidence != "plddt-100":
+            raise ValueError("Use --confidence plddt-100 only for predictions whose B-factor field contains model pLDDT.")
+        if not (config.model_source or "").strip():
+            raise ValueError("Supply --model-source with the folding engine or checkpoint used for these predictions.")
+        if config.structure_chains is not None:
+            structure_chains = [chain.strip() for chain in config.structure_chains.split(",")]
+            if len(set(structure_chains)) != 3 or len(structure_chains) != 3 or not all(c.isalnum() for c in structure_chains):
+                raise ValueError("Supply three distinct chain IDs in candidate 1, candidate 2, receptor order.")
+        engine = "structures"
+    elif engine == "structures" or config.confidence or config.model_source or config.structure_chains:
+        raise ValueError("Use a custom panel and --structures to measure saved predictions.")
     if archived or config.example == "b2ar-saved":
         required = "reference" if archived else "saved"
         if engine not in {"auto", required} or config.seed != 0:
@@ -120,13 +156,17 @@ def _configuration(config):
         raise ValueError("Use b2ar-saved for archived structures or b2ar-reference for archived measurements.")
     protocol = PROTOCOLS.get(engine, {"engine": engine, "source": spec["source"]})
     settings = {"example": config.example, "engine": engine, "names": names, "self_pairs": full,
-                "sequences": {name: known[name] for name in names}, "receptor": spec["receptor"],
+                "sequences": {name: sequences[name] for name in names}, "receptor": receptor,
                 "predictions_per_input": config.predictions_per_input, "seed": config.seed, "protocol": protocol}
+    if engine == "structures":
+        settings["protocol"] = {"engine": "Imported predictions", "source": config.model_source.strip(),
+                                "confidence": config.confidence}
+        settings["structure_chains"] = structure_chains
     return settings
 
 
 def _plan(settings):
-    jobs = ordered_inputs(settings["names"], settings["self_pairs"])
+    jobs = ordered_inputs(settings["names"], settings["self_pairs"], settings["receptor"]["name"])
     count = len(jobs) * settings["predictions_per_input"]
     return jobs, {"expected_jobs": len(jobs), "expected_predictions": count, "expected_measurements": count * 2}
 
@@ -134,16 +174,21 @@ def _plan(settings):
 def preflight(config):
     hardware = runtime()
     settings, reason = _select_engine(_configuration(config), hardware)
-    _, counts = _plan(settings)
-    return dict(counts, settings=settings, runtime=hardware, output_dir=str(Path(config.output_dir).resolve()),
-                selection_reason=reason)
+    if config.structures_dir and not Path(config.structures_dir).expanduser().is_dir():
+        raise ValueError("Supply an existing directory containing the predicted structures.")
+    jobs, counts = _plan(settings)
+    receptor_len = len(settings["receptor"]["sequence"])
+    max_residues = max(receptor_len + sum(len(settings["sequences"][name]) for name in pair) for pair in jobs.values())
+    return dict(counts, settings=settings, runtime=hardware, output_dir=str(Path(config.output_dir).expanduser().resolve()),
+                max_complex_residues=max_residues, selection_reason=reason)
 
 
 def _reason(engine):
     return {
         "auto": "Automatic fresh folding is available for the verified β₂AR panel on a Colab T4 with at least 4 GiB of free GPU memory. Choose an engine explicitly or score saved structures.",
         "reference": "Re-score the published six-nanobody measurements on CPU.",
-        "saved": "Re-measure the ten published reciprocal structures on CPU.",
+        "saved": "Re-measure the published reciprocal structures on CPU.",
+        "structures": "Measure saved protein predictions with declared model pLDDT on CPU.",
         "colabfold": "Explicit AlphaFold2-multimer v2 validation run with templates.",
         "esmfold2-fast": "Explicit experimental ColabFold2 preview ESMFold2-Fast validation run.",
     }[engine]
@@ -151,7 +196,18 @@ def _reason(engine):
 
 def _select_engine(settings, hardware, saved_engine=None):
     if settings["engine"] != "auto":
-        return settings, _reason(settings["engine"])
+        reason = _reason(settings["engine"])
+        if settings["example"] == "custom" and settings["engine"] in {"colabfold", "esmfold2-fast"}:
+            reason += (" This is a custom input. Measured Colab T4 evidence covers the published 554-residue "
+                       "three-chain pair and two shorter Fast runtime controls.")
+        return settings, reason
+    if settings["example"] == "custom":
+        spec = panel()
+        receptor = settings["receptor"]
+        verified = all(receptor[key] == spec["receptor"][key] for key in receptor if key != "name")
+        if not verified or not set(settings["sequences"].values()) <= set(spec["candidates"].values()):
+            return settings, ("Automatic GPU selection is scoped to the exact published β₂AR nanobody construct and candidates. "
+                              "Select an engine explicitly to evaluate your inputs, or score saved model structures.")
     gpu = hardware.get("gpu") or {}
     free_memory = str(gpu.get("memory.free", ""))
     if saved_engine == "colabfold":
@@ -170,7 +226,7 @@ def _sample_inputs(job, names, settings, index):
     chains = [{"role": role, "input_id": chain, "name": name, "sequence_sha256": _hash(seq.encode())}
               for role, chain, name, seq in zip(("candidate_1", "candidate_2", "receptor"), "ABC",
                   [*names, receptor["name"]], [*(settings["sequences"][n] for n in names), receptor["sequence"]])]
-    seed = None if engine == "saved" else settings["seed"]
+    seed = None if engine in {"saved", "structures"} else settings["seed"]
     if engine == "esmfold2-fast":
         seed += index
     return {"job": job, "chains": chains, "checkpoint_model": index + 1 if engine == "colabfold" else None,
@@ -188,13 +244,18 @@ def _worker(args, log):
         raise ValueError(tail[-1] if tail else f"PyMOL exited with code {completed.returncode}.")
 
 
-def _prepare_structure(folder, scratch, job, names, index, settings, record, log):
+def _prepare_structure(folder, scratch, job, names, index, settings, record, log, *, source_root=None, competition_args=()):
     engine = settings["engine"]
-    target = folder / (f"{job}_unrelaxed_model_{index + 1}" + (".cif" if engine == "esmfold2-fast" else ".pdb"))
+    source = record["identity"].get("source")
+    sequence_list = [*(settings["sequences"][name] for name in names), settings["receptor"]["sequence"]]
+    suffix = Path(source["path"]).suffix.lower() if source else (".cif" if engine == "esmfold2-fast" else ".pdb")
+    target = folder / f"{job}_unrelaxed_model_{index + 1}{suffix}"
     confidence = folder / "confidence.json"
     valid_bytes = (_current(target, record.get("structure_sha256"))
-                   and (engine == "saved" or _current(confidence, record.get("confidence_sha256"))))
+                   and (engine in {"saved", "structures"} or _current(confidence, record.get("confidence_sha256"))))
     declared = "B,C,D" if engine == "saved" else "A,B,C"
+    if source is not None:
+        declared = ",".join(settings["structure_chains"])
     def validation_key(chains, digest):
         return _hash(json.dumps([_revision("nanobody_structure"), record["fingerprint"], declared, chains, digest]).encode())
     if valid_bytes:
@@ -210,6 +271,15 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
         if _hash(data) != structures[archived]:
             raise ValueError(f"The bundled structure failed its archive checksum: {archived}")
         record["source_file"] = archived
+    elif source is not None:
+        original = Path(source_root) / source["path"]
+        try:
+            data = original.read_bytes()
+        except OSError as exc:
+            raise ValueError(f"Restore the model file {original} before resuming.") from exc
+        if _hash(data) != source["sha256"]:
+            raise ValueError(f"Saved prediction changed: {original}. Restore its original bytes or start a new run.")
+        record["source_file"] = source["path"]
     else:
         if not runtime()["gpu"]:
             raise RunIssue("gpu_unavailable", "New predictions require an attached NVIDIA GPU.",
@@ -218,7 +288,8 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
         if distribution not in runtime()["packages"]:
             raise RunIssue("engine_missing", f"The selected engine requires {distribution}.",
                            "Run the candidate notebook setup for the selected engine, then resume.", "blocked")
-        model, scores, usage = predict(engine, job, names, index, settings["seed"], scratch, log)
+        model_args = {"sequences": sequence_list} if settings["example"] == "custom" else {}
+        model, scores, usage = predict(engine, job, names, index, settings["seed"], scratch, log, **model_args)
         record["resources"] = usage
         data = model.read_bytes()
         _write(confidence, scores.read_bytes())
@@ -227,13 +298,14 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
     candidate = scratch / target.name
     candidate.write_bytes(data)
     identity = scratch / "chains.json"
-    _worker(["--inspect", candidate, identity, *names, declared], log)
+    _worker(["--inspect", candidate, identity, *names, declared, *competition_args], log)
     if not valid_bytes:
         _write(target, data)
     chains = _read(identity)
     record.update(structure_sha256=_hash(data), observed_chains=chains, chain_validation=validation_key(chains, _hash(data)),
                   structure=str(target.relative_to(folder.parents[2])),
-                  plddt_source="native model confidence, 0-100", structure_verified_at=_now())
+                  plddt_source=("user-declared model pLDDT, 0-100" if source else "native model confidence, 0-100"),
+                  structure_verified_at=_now())
     record.pop("measurement_sha256", None)
     return target
 
@@ -242,7 +314,8 @@ def _report(root, frame, settings):
     # The scorer prints historical diagnostics. Keep CLI stdout exclusively machine-readable.
     with (root / "run.log").open("a", encoding="utf-8") as log, contextlib.redirect_stdout(log):
         scored, matrix, ranking = evaluate(frame, settings["names"], settings["predictions_per_input"],
-                                          self_pairs=settings["self_pairs"], historical=settings["engine"] == "reference")
+                                          self_pairs=settings["self_pairs"], historical=settings["engine"] == "reference",
+                                          sequences=settings["sequences"], receptor=settings["receptor"])
     order = ranking["peptide_name"].tolist()
     grid = matrix.reindex(index=order, columns=order)
     from matplotlib.figure import Figure
@@ -256,8 +329,9 @@ def _report(root, frame, settings):
     from matplotlib import colormaps
     cmap = colormaps[SCORE_MATRIX_CMAP].with_extremes(bad="#e4e4e4")
     im = ax.imshow(grid.to_numpy(), cmap=cmap, vmin=-limit, vmax=limit)
+    title = f'{settings["receptor"]["name"]} competition' if settings["example"] == "custom" else "β₂AR nanobody competition"
     ax.set(xticks=range(len(order)), xticklabels=order, yticks=range(len(order)), yticklabels=order,
-           xlabel="Competitor", ylabel="Candidate", title="β₂AR nanobody competition")
+           xlabel="Competitor", ylabel="Candidate", title=title)
     ax.tick_params(axis="x", labelrotation=35)
     for i, j in zip(*np.where(grid.isna())):
         ax.text(j, i, "—", ha="center", va="center")
@@ -288,7 +362,7 @@ def _execute(root, settings, manifest, result, report_progress):
     checkpoint("preflight")
     if engine == "auto":
         raise RunIssue("unqualified_configuration", result["selection_reason"],
-                       "Use b2ar-saved on CPU, or select a validation engine in a new run directory.", "blocked")
+                       "Score saved predictions on CPU, or select a fresh prediction engine in a new run directory.", "blocked")
     if engine == "reference":
         frame = reference_measurements()
         result.update(completed_jobs=len(jobs), completed_predictions=frame["model_name"].nunique(), completed_measurements=len(frame))
@@ -296,14 +370,28 @@ def _execute(root, settings, manifest, result, report_progress):
         if importlib.util.find_spec("pymol") is None:
             raise RunIssue("pymol_missing", "Headless PyMOL is required to verify and measure structures.",
                            "Install this APPRAISE revision with the structures extra, then resume.", "blocked")
+        source_root = manifest["config"].get("structures_dir")
+        if source_root is not None and "source_structures" not in manifest:
+            checkpoint("saved_predictions")
+            manifest["source_structures"] = competition_inputs.imported_structures(
+                source_root, jobs, settings["predictions_per_input"]
+            )
+            checkpoint("saved_predictions")
         chunks = []
         quant_revision = manifest["quantification_revision"]
         for job, names in jobs.items():
             for i in range(settings["predictions_per_input"]):
                 key = f"{job}/{i + 1}"
                 identity = _sample_inputs(job, names, settings, i)
+                if source_root is not None:
+                    identity["source"] = manifest["source_structures"][job][i]
                 fingerprint = _hash(json.dumps([identity, manifest["inference_revision"]], sort_keys=True).encode())
                 sample = manifest["samples"].setdefault(key, {})
+                if (__version__ == "1.4.0" and manifest.get("previous_inference_revision") == _RELEASE_132_INFERENCE
+                        and sample.get("identity") == identity):
+                    previous = _hash(json.dumps([identity, _RELEASE_132_INFERENCE], sort_keys=True).encode())
+                    if sample.get("fingerprint") == previous:
+                        sample["fingerprint"] = fingerprint
                 if sample.get("fingerprint") != fingerprint:
                     sample.clear()
                     sample.update(identity=identity, fingerprint=fingerprint)
@@ -313,7 +401,15 @@ def _execute(root, settings, manifest, result, report_progress):
                 with tempfile.TemporaryDirectory(prefix="appraise-model-") as scratch:
                     started = time.monotonic()
                     saved_at = sample.get("structure_verified_at")
-                    structure = _prepare_structure(folder, Path(scratch), job, names, i, settings, sample, log)
+                    competition_args = []
+                    if settings["example"] == "custom":
+                        competition = Path(scratch) / "competition.json"
+                        _json(competition, {"sequences": [*(settings["sequences"][name] for name in names),
+                                                         settings["receptor"]["sequence"]],
+                                            "anchor": settings["receptor"]["anchor"]})
+                        competition_args = ["--competition", competition]
+                    structure = _prepare_structure(folder, Path(scratch), job, names, i, settings, sample, log,
+                                                   source_root=source_root, competition_args=competition_args)
                     if sample.get("structure_verified_at") != saved_at:
                         sample["structure_seconds"] = time.monotonic() - started
                     checkpoint("quantification", key)
@@ -321,10 +417,11 @@ def _execute(root, settings, manifest, result, report_progress):
                     if sample.get("quantification_revision") != quant_revision or not _current(measurements, sample.get("measurement_sha256")):
                         with tempfile.TemporaryDirectory(prefix="appraise-quant-") as quant:
                             rows = Path(quant) / "rows.csv"
-                            _worker([structure, rows, *names, ",".join(sample["observed_chains"])], log)
+                            _worker([structure, rows, *names, ",".join(sample["observed_chains"]), *competition_args], log)
                             _write(measurements, rows.read_bytes())
                         sample.update(quantification_revision=quant_revision, measurement_sha256=_hash(measurements.read_bytes()))
-                    chunks.append(pd.read_csv(measurements))
+                    identity_columns = ("model_name", "receptor_name", "peptide_name", "peptide_chain", "peptide_seq")
+                    chunks.append(pd.read_csv(measurements, converters=dict.fromkeys(identity_columns, str)))
                 result["completed_predictions"] += 1
                 result["completed_measurements"] += len(chunks[-1])
                 sample["complete"] = True
@@ -353,6 +450,9 @@ def run(config, *, progress=None):
     lock = None
     try:
         requested = _configuration(config)
+        source_root = str(Path(config.structures_dir).expanduser().resolve()) if config.structures_dir else None
+        if source_root == str(root) or (source_root and (root in Path(source_root).parents or Path(source_root) in root.parents)):
+            raise ValueError("Choose separate directories for saved input structures and the APPRAISE run output.")
         root.mkdir(parents=True, exist_ok=True)
         lock = (root / ".appraise.lock").open("a")
         try:
@@ -375,6 +475,9 @@ def run(config, *, progress=None):
         _, counts = _plan(settings)
         result.update(counts, selected_engine=settings["engine"], selection_reason=reason)
         if existing is not None:
+            if existing["config"].get("structures_dir") != source_root:
+                raise RunIssue("config_mismatch", "The saved run uses a different structure source directory.",
+                               "Resume the existing run or choose a new output directory.")
             if existing["settings"] != settings:
                 unresolved = requested["engine"] == "auto" and existing["settings"] == requested and not existing["samples"]
                 if not unresolved:
@@ -386,11 +489,20 @@ def run(config, *, progress=None):
             if any(p.name != ".appraise.lock" for p in root.iterdir()):
                 raise ValueError("The output directory already contains other files. Choose a new directory.")
             manifest = {"schema_version": 1, "run_id": str(uuid.uuid4()), "settings": settings,
-                        "config": dict(asdict(config), output_dir=str(root)), "samples": {}, "segments": []}
+                        "config": dict(asdict(config), output_dir=str(root), structures_dir=source_root), "samples": {}, "segments": []}
             if config.candidates_csv:
                 normalized = pd.DataFrame(list(settings["sequences"].items()), columns=["peptide_name", "peptide_seq"])
                 _write(root / "candidates.csv", normalized.to_csv(index=False).encode())
                 manifest["config"]["candidates_csv"] = "candidates.csv"
+            if config.receptor_csv:
+                receptor = settings["receptor"]
+                normalized = pd.DataFrame([dict(receptor_name=receptor["name"], receptor_seq=receptor["sequence"],
+                                                anchor_site=receptor["anchor"], dmax_angstrom=receptor["dmax_angstrom"],
+                                                axial_ratio=receptor["axial_ratio"], rminor_angstrom=receptor["rminor_angstrom"])])
+                _write(root / "receptor.csv", normalized.to_csv(index=False).encode())
+                manifest["config"].update(receptor_csv="receptor.csv", receptor_name=None)
+        if manifest.get("inference_revision") == _RELEASE_132_INFERENCE:
+            manifest["previous_inference_revision"] = _RELEASE_132_INFERENCE
         # Keep validation/quantification edits independent of expensive inference.
         manifest.update(inference_revision="b2ar-structure-v1/" + _revision("nanobody_models", "_esmfold2_port"),
                         quantification_revision=_revision("pymol_quantify_peptide_binding", "nanobody_structure") + "/" + hardware["packages"].get("pymol-open-source", "unknown"),
@@ -436,6 +548,8 @@ def resume(run_dir, *, progress=None):
         config["output_dir"] = str(root)
         if config.get("candidates_csv"):
             config["candidates_csv"] = str(root / "candidates.csv")
+        if config.get("receptor_csv"):
+            config["receptor_csv"] = str(root / "receptor.csv")
         return run(RunConfig(**config), progress=progress)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return {"schema_version": 1, "status": "failed", "failure_code": "invalid_manifest",
