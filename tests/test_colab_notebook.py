@@ -23,9 +23,9 @@ class ColabNotebookRegressionTests(unittest.TestCase):
 
     def test_step0_installs_appraise_from_pypi(self):
         self._find_cell("### **0.2 Install APPRAISE package**")
-        install_cell = self._find_cell('"-m", "pip", "install", "-q", "appraise==1.3.2"')
+        install_cell = self._find_cell('"-m", "pip", "install", "-q", "appraise==1.4.0"')
 
-        self.assertIn("Install APPRAISE 1.3.2 from PyPI", install_cell)
+        self.assertIn("Install APPRAISE 1.4.0 from PyPI", install_cell)
         self.assertIn("recommended path for the public notebook", install_cell)
         self.assertIn("replace this command with a GitHub install manually", install_cell)
         self.assertNotIn("git+https://github.com/xz-ding/APPRAISE.git", install_cell)
@@ -91,6 +91,26 @@ class ColabNotebookRegressionTests(unittest.TestCase):
         self.assertIn("from colabfold.batch import get_queries, run", run_cell)
         self.assertIn("num_relax = 1 if use_amber else 0", run_cell)
         self.assertIn('user_agent="colabfold/appraise-colab"', run_cell)
+
+    def test_colabfold_installer_exercises_template_and_amber_options(self):
+        from unittest.mock import patch
+
+        cell = self._find_cell("#@title Install ColabFold dependencies")
+        code = compile(cell, "ColabFold installer", "exec")
+        for templates, amber in [(True, False), (False, True), (False, False)]:
+            with self.subTest(templates=templates, amber=amber):
+                with patch("pathlib.Path.write_text") as write_constraints, patch(
+                    "importlib.metadata.version", return_value="0.11.1"
+                ), patch("subprocess.run") as calls:
+                    exec(code, {"use_templates": templates, "use_amber": amber})
+                self.assertEqual(write_constraints.call_args.args[0], "jax==0.11.1\njaxlib==0.11.1\n")
+                commands = calls.call_args_list
+                package = commands[0].args[0][-1]
+                self.assertIn("84c27d9cc500489fd9b97545d2325b9d00f251d5", package)
+                self.assertEqual("openmm" in package, amber)
+                self.assertEqual(any("hhsearch" in repr(call.args[0]) for call in commands[1:]), templates)
+                self.assertEqual(any("import openmm" in repr(call.args[0]) for call in commands[1:]), amber)
+                self.assertTrue(all(call.kwargs["check"] for call in commands))
 
     def test_step2b_preserves_legacy_esmfold_flow(self):
         step = self._find_cell("### **Step 2B - Predict structures with ESMFold**")
