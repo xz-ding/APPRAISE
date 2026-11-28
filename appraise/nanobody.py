@@ -24,9 +24,9 @@ def panel():
     return json.loads(resource("panel.json").read_text(encoding="utf-8"))
 
 
-def ordered_inputs(names, self_pairs):
+def ordered_inputs(names, self_pairs, receptor_name="b2AR"):
     return {
-        f"b2AR_and_{left}_vs_{right}": (left, right)
+        f"{receptor_name}_and_{left}_vs_{right}": (left, right)
         for left, right in itertools.product(names, repeat=2)
         if self_pairs or left != right
     }
@@ -39,17 +39,19 @@ def reference_measurements():
     return pd.read_csv(io.BytesIO(content))
 
 
-def evaluate(frame, names, predictions, *, self_pairs, historical=False):
+def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequences=None, receptor=None):
     """Rank a complete panel, preserving both candidate perspectives of each structure."""
     spec = panel()
-    jobs = ordered_inputs(names, self_pairs)
+    sequences = spec["candidates"] if sequences is None else sequences
+    receptor = spec["receptor"] if receptor is None else receptor
+    jobs = ordered_inputs(names, self_pairs, receptor["name"])
     df = frame.copy()
     if df.empty:
-        raise ValueError("No nanobody measurements were found. Check the structure directory.")
+        raise ValueError("No competition measurements were found. Check the structure directory.")
     if df[["model_name", "peptide_chain", "peptide_name", "peptide_seq", "competitors"]].isna().any().any():
         raise ValueError("Missing model, chain or candidate identity in the measurements.")
-    if set(df["receptor_name"]) != {"b2AR"} or set(df["anchor_site"]) != {"N-term"}:
-        raise ValueError("These measurements must use the manuscript β₂AR construct and N-terminal anchor.")
+    if set(df["receptor_name"]) != {receptor["name"]} or set(df["anchor_site"].map(str)) != {str(receptor["anchor"])}:
+        raise ValueError("The receptor or membrane anchor in the measurements differs from the run settings.")
     df["job"] = df["model_name"].map(extract_appraise_job_name)
     if set(df["job"]) != set(jobs):
         raise ValueError("Incomplete or unexpected ordered competition inputs.")
@@ -63,7 +65,7 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False):
         if sorted(observations["peptide_name"]) != expected:
             raise ValueError(f"Candidate identities disagree with the ordered input for {model}.")
         for row in observations.itertuples():
-            seq = spec["candidates"][row.peptide_name]
+            seq = sequences[row.peptide_name]
             # The historical PyMOL writer saved just the first 70-character FASTA line.
             if row.peptide_seq != (seq[:70] if historical else seq):
                 raise ValueError(f"Sequence mismatch for {row.peptide_name} in {model}.")
@@ -71,7 +73,7 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False):
             if not isinstance(competitor, list) or len(competitor) != 1 or sorted([row.peptide_name, *competitor]) != expected:
                 raise ValueError(f"Competitor does not match the input for {model}.")
     df["competitor"] = df["competitors"].map(lambda value: ast.literal_eval(value)[0])
-    df["receptor_Rminor"] = spec["receptor"]["rminor_angstrom"]
+    df["receptor_Rminor"] = receptor["rminor_angstrom"]
     scored = calculate_scores(df, version=1.2)
     if not np.isfinite(scored["Delta_B"]).all():
         raise ValueError("One or more structures have an undefined APPRAISE score.")

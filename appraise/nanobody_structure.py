@@ -1,4 +1,4 @@
-"""Quantify one published β₂AR competition in an isolated, headless PyMOL process."""
+"""Quantify an ordered competition in an isolated, headless PyMOL process."""
 
 import argparse
 import csv
@@ -12,9 +12,15 @@ import numpy as np
 from .nanobody import panel
 
 
-def identify_chains(cmd, path, left, right, declared):
+def _competition(left, right):
     spec = panel()
-    expected = [spec["candidates"][left], spec["candidates"][right], spec["receptor"]["sequence"]]
+    return {"sequences": [spec["candidates"][left], spec["candidates"][right], spec["receptor"]["sequence"]],
+            "anchor": spec["receptor"]["anchor"]}
+
+
+def identify_chains(cmd, path, left, right, declared, *, competition=None):
+    competition = _competition(left, right) if competition is None else competition
+    expected = competition["sequences"]
     cmd.load(str(path), "inspection")
     if cmd.count_states("inspection") != 1:
         raise ValueError("Expected one model per saved structure.")
@@ -36,32 +42,40 @@ def identify_chains(cmd, path, left, right, declared):
     if len(observed) != 3:
         raise ValueError(f"Expected three protein chains in {path.name}, found {list(observed)}.")
     if set(declared) == set(observed) and [observed.get(k) for k in declared] == expected:
-        return list(declared)
-    if len(set(expected)) < len(expected):
-        raise ValueError("Identical nanobody copies require matching chain IDs from the producer.")
-    by_sequence = {sequence: chain for chain, sequence in observed.items()}
-    if set(by_sequence) != set(expected):
-        raise ValueError("Written chain sequences differ from the manuscript inputs.")
-    return [by_sequence[s] for s in expected]
+        chains = list(declared)
+    else:
+        if len(set(expected)) < len(expected):
+            raise ValueError("Identical protein copies require matching ordered chain IDs from the producer.")
+        by_sequence = {sequence: chain for chain, sequence in observed.items()}
+        if set(by_sequence) != set(expected):
+            raise ValueError("Written chain sequences differ from the declared competition inputs.")
+        chains = [by_sequence[seq] for seq in expected]
+    anchor = competition["anchor"]
+    if isinstance(anchor, int):
+        residues = cmd.get_model(f"inspection and chain {chains[-1]} and polymer.protein and name CA").atom
+        if residues[anchor - 1].resi != str(anchor):
+            raise ValueError(f"The modeled receptor must number residue {anchor} according to its supplied sequence.")
+    return chains
 
 
-def measure(path, destination, left, right, declared):
+def measure(path, destination, left, right, declared, *, competition=None):
     from pymol import cmd
     from .pymol_quantify_peptide_binding import quantify_results_folder
 
-    chains = identify_chains(cmd, path, left, right, declared)
+    competition = _competition(left, right) if competition is None else competition
+    chains = identify_chains(cmd, path, left, right, declared, competition=competition)
     cmd.delete("all")
     # Give the folder-based quantifier exactly one input, even if a checkpoint holds other files.
     with tempfile.TemporaryDirectory() as model_dir:
         shutil.copyfile(path, Path(model_dir) / path.name)
         quantify_results_folder(
             model_dir, output_path=str(destination.parent), time_stamp=False,
-            receptor_chain=chains[-1], chain_order=chains, anchor_site="N-term", glycine_linkers=False,
+            receptor_chain=chains[-1], chain_order=chains, anchor_site=competition["anchor"], glycine_linkers=False,
         )
     produced = destination.parent / "database_APPRAISE_measurements.csv"
     with produced.open(newline="") as stream:
         rows = list(csv.DictReader(stream))
-    if len(rows) != 2 or [r["peptide_seq"] for r in rows] != [panel()["candidates"][n] for n in (left, right)]:
+    if len(rows) != 2 or [r["peptide_seq"] for r in rows] != competition["sequences"][:2]:
         raise ValueError("PyMOL did not produce both expected full-length candidate perspectives.")
     for row in rows:
         row["model_name"] = path.stem
@@ -75,16 +89,18 @@ def measure(path, destination, left, right, declared):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--inspect", action="store_true")
+    parser.add_argument("--competition", type=Path)
     parser.add_argument("structure", type=Path)
     parser.add_argument("measurements", type=Path)
     parser.add_argument("left")
     parser.add_argument("right")
     parser.add_argument("declared_chains")
     args = parser.parse_args()
-    declared = args.declared_chains.split(",")
+    declared = args.declared_chains.split(",") if args.declared_chains else []
+    competition = json.loads(args.competition.read_text()) if args.competition else None
     if args.inspect:
         from pymol import cmd
-        chains = identify_chains(cmd, args.structure, args.left, args.right, declared)
+        chains = identify_chains(cmd, args.structure, args.left, args.right, declared, competition=competition)
         args.measurements.write_text(json.dumps(chains))
     else:
-        measure(args.structure, args.measurements, args.left, args.right, declared)
+        measure(args.structure, args.measurements, args.left, args.right, declared, competition=competition)

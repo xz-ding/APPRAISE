@@ -146,10 +146,12 @@ def _ported_files(cache):
     return entry
 
 
-def predict(engine, job, names, index, base_seed, work, log):
-    """Produce exactly one identifiable structure for a fixed published competition."""
-    spec = panel()
-    seqs = [spec["candidates"][name] for name in names] + [spec["receptor"]["sequence"]]
+def predict(engine, job, names, index, base_seed, work, log, *, sequences=None):
+    """Produce exactly one identifiable structure for an ordered competition."""
+    if sequences is None:
+        spec = panel()
+        sequences = [spec["candidates"][name] for name in names] + [spec["receptor"]["sequence"]]
+    seqs = sequences
     path = Path(work)
     path.mkdir(parents=True, exist_ok=True)
     if engine == "colabfold":
