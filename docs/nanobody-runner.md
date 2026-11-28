@@ -7,7 +7,7 @@ Choose **Runtime → Run all** in Colab-APPRAISE. The default reads ten archived
 Install APPRAISE in a Python 3.12 virtual environment. Commands write one JSON result to stdout and progress to stderr.
 
 ```sh
-python -m pip install 'appraise[structures]==1.3.2'
+python -m pip install 'appraise[structures]==1.4.0'
 python -m appraise score --example b2ar-saved --output runs/saved
 python -m appraise resume --run-dir runs/saved
 python -m appraise score --example b2ar-reference --output runs/reference

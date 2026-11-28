@@ -46,12 +46,12 @@ def test_public_notebook_installs_the_exact_pypi_release_and_runs_saved_example(
     project = tmp_path / "public"
     namespace = dict(engine="saved", fresh=False, project=project, workflow="Saved structures on CPU",
                      Path=Path, subprocess=subprocess, sys=sys, time=time, json=json)
-    receipt = json.dumps({"version": "1.3.2", "source": "PyPI", "python": "3.12"})
+    receipt = json.dumps({"version": "1.4.0", "source": "PyPI", "python": "3.12"})
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as calls, patch(
         "subprocess.check_output", return_value=receipt
     ):
         exec(compile(source("install", book), "public install", "exec"), namespace)
-    requirements = [cmd for cmd in calls.call_args_list if "appraise[structures]==1.3.2" in cmd.args[0]]
+    requirements = [cmd for cmd in calls.call_args_list if "appraise[structures]==1.4.0" in cmd.args[0]]
     assert len(requirements) == 1
     assert "https://pypi.org/simple" in requirements[0].args[0]
     assert json.loads(next(project.rglob("installation.json")).read_text())["source"] == "PyPI"
