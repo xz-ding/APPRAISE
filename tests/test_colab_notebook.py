@@ -35,7 +35,7 @@ def test_public_entry_opens_empty_form_from_exact_pypi_release(monkeypatch):
         SimpleNamespace(output=SimpleNamespace(enable_custom_widget_manager=enable)),
     )
     monkeypatch.setattr(colab_ui, "open_ranking", lambda: form)
-    with patch("subprocess.run") as install:
+    with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as install:
         namespace = {}
         exec(compile("".join(code["source"]), "public notebook", "exec"), namespace)
     command = install.call_args.args[0]
