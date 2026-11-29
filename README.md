@@ -1,6 +1,10 @@
 # APPRAISE: Rank binders by structure modeling
 
-**Try the β₂AR nanobody example.** Choose **Runtime → Run all** to rank Nb6B9 and Nb80 on CPU from ten published structures. Download the ranked table and heatmap from the notebook, or enable `save_to_drive` to keep them under `MyDrive/APPRAISE/b2ar`. For fresh predictions on a free T4, choose AlphaFold2-multimer. ESMFold2-Fast is experimental. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb) · [Python and command-line examples](docs/nanobody-runner.md)
+**Rank your binders against your receptor.** APPRAISE compares pairs of binders and returns a ranked table and a score matrix. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb) · [Python and command-line instructions](docs/nanobody-runner.md#run-your-own-pairwise-panel)
+
+1. Prepare a binder CSV with `peptide_name` and `peptide_seq` columns and a receptor CSV with your construct sequence and scoring geometry. Upload both through the Colab **Files** sidebar. [Receptor fields and input format](docs/nanobody-runner.md#run-your-own-pairwise-panel)
+2. Choose **My CSV files** under `panel_size` and enter the two paths under **Custom files**. For fresh predictions, choose **AlphaFold2-multimer (recommended GPU)** on a free Colab GPU or **JapanFold (hosted, billed)**. For JapanFold, enable the `JAPANFOLD_API_KEY` Colab secret and set your parallel job limit and spending cap. The notebook displays an estimate, and JapanFold bills the actual usage. [JapanFold setup and costs](docs/nanobody-runner.md#fold-on-japanfold)
+3. Choose **Runtime → Run all**. APPRAISE measures the completed structures and displays the ranking. Download the ranking CSV and heatmap from **View and download results**. Blue indicates a positive score and red indicates a negative score.
 
 ***A***utomated ***P***air-wise ***P***eptide-***R***eceptor binding model ***A***nalys***I***s for ***S***creening ***E***ngineered proteins (***APPRAISE***) is a method that predicts the receptor binding propensity of engineered proteins based on high-precision protein structure prediction tools, such as AlphaFold2-multimer. The APPRAISE Python package includes tools for preparing input files and analyzing the modeled structures.
 
@@ -76,8 +80,9 @@ Download the repository to your local computer and unzip. In the terminal, [chan
 pip install -e .
 ```
 
-### Demo
-You can find a few demo notebooks that work **locally** in the [demo folder on GitHub](https://github.com/GradinaruLab/APPRAISE/tree/main/demo).
+### Examples
+
+The two-nanobody example ranks Nb6B9 and Nb80 using ten published structures on CPU. The example guide includes the expected results and the six-nanobody benchmark. [Nanobody example](docs/nanobody-runner.md) · [Historical demo files](demo/)
 
 ## Preparing inputs for newer modeling backends
 
