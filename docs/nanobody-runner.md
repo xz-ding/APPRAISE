@@ -1,6 +1,6 @@
 # Run the β₂AR nanobody example
 
-Choose **Runtime → Run all** in Colab-APPRAISE. The default reads ten archived AlphaFold2-multimer structures, checks their three chain sequences, measures the two candidates in each structure and displays a rank table and heatmap. Nb6B9 ranks first and Nb80 second. The download buttons and the printed output directory provide the results. [Open the notebook](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb)
+Choose **Runtime → Run all** in Colab-APPRAISE. The default reads ten archived AlphaFold2-multimer structures, checks their three chain sequences, measures the two candidates in each structure and displays a rank table and heatmap. Nb6B9 ranks first and Nb80 second. The download buttons and the printed output directory provide the results. [Open the notebook](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb)
 
 ## Use the same workflow locally
 
@@ -172,7 +172,7 @@ APPRAISE 1.5.0 can send three-chain, protein-only competitions to JapanFold from
 2. In the public notebook, select **JapanFold (hosted, billed)** and choose the example or your own CSVs. Set the checkpoint, parallel job limit, and USD spending cap in **JapanFold**. The cap starts at $0.
 3. Run the setup cells to preview the workload and estimated JapanFold charge. **Run or resume the competition** submits jobs within the cap and displays their status, settled charges, and reservations. When every prediction passes validation, APPRAISE writes the ranking and heatmap and the results cell displays them.
 
-Use a persistent checkpoint directory for runs that may span Colab sessions. JapanFold continues accepted jobs independently of Colab. After a disconnect, reconnect, reopen the same run directory using the same workflow and model, and rerun the notebook to retrieve results and finish APPRAISE analysis. [Open Colab](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb) · [JapanFold authentication](https://japanfold.aiand.com/docs/authentication/)
+Use a persistent checkpoint directory for runs that may span Colab sessions. JapanFold continues accepted jobs independently of Colab. After a disconnect, reconnect, reopen the same run directory using the same workflow and model, and rerun the notebook to retrieve results and finish APPRAISE analysis. [Open Colab](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [JapanFold authentication](https://japanfold.aiand.com/docs/authentication/)
 
 ### Run from Python or a command
 
