@@ -667,7 +667,7 @@
     "scientific_status": "Retain ESMFold2-Fast as experimental. Use the validated AlphaFold2-multimer fallback for the guided GPU case."
   },
   "public_colab": {
-    "url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb",
+    "url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/fdb8cd14dab4393cceb8588fc8ff3013ec8c51cd/notebooks/Colab_APPRAISE.ipynb",
     "status": "passed",
     "configuration": "Colab Python 3 CPU, saved-structure example",
     "installed_version": "1.3.2",
@@ -1089,7 +1089,7 @@
     },
     "public_colab_cpu": {
       "status": "passed",
-      "url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb",
+      "url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/7a1ca9289381e9dd7656fe3659a5d51a08fc4ae5/notebooks/Colab_APPRAISE.ipynb",
       "notebook_git_blob": "f84bd67944a263ca68a89816895892bd61f3c577",
       "ranking": [
         "Nb6B9",

@@ -1,6 +1,6 @@
 # APPRAISE: Rank binders by structure modeling
 
-**Rank your binders against your receptor.** APPRAISE compares pairs of binders and returns a ranked table and a score matrix. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb) · [Python and command-line instructions](docs/nanobody-runner.md#run-your-own-pairwise-panel)
+**Rank your binders against your receptor.** APPRAISE compares pairs of binders and returns a ranked table and a score matrix. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [Python and command-line instructions](docs/nanobody-runner.md#run-your-own-pairwise-panel)
 
 1. Prepare a binder CSV with `peptide_name` and `peptide_seq` columns and a receptor CSV with your construct sequence and scoring geometry. Upload both through the Colab **Files** sidebar. [Receptor fields and input format](docs/nanobody-runner.md#run-your-own-pairwise-panel)
 2. Choose **My CSV files** under `panel_size` and enter the two paths under **Custom files**. For fresh predictions, choose **AlphaFold2-multimer (recommended GPU)** on a free Colab GPU or **JapanFold (hosted, billed)**. For JapanFold, enable the `JAPANFOLD_API_KEY` Colab secret and set your parallel job limit and spending cap. The notebook displays an estimate, and JapanFold bills the actual usage. [JapanFold setup and costs](docs/nanobody-runner.md#fold-on-japanfold)
@@ -16,7 +16,7 @@ Author: Xiaozhe Ding (Email: dingxiaozhe@gmail.com, xding@caltech.edu; Twitter: 
 
 ## Advanced manual workflows
 
-Use the advanced notebook for manual input preparation and additional modeling backends. Save a copy in Drive and follow the notebook's Quick Guide. [Open the advanced notebook in Colab](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb)
+The archived advanced notebook provides manual input preparation and additional modeling backends. Save a copy in Drive and follow the notebook's Quick Guide. [Open the advanced notebook in Colab](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/c2811bfc35f00fb7995e6a9db73c33c23afebdb6/Colab_APPRAISE.ipynb)
 
 The advanced notebook supports these modeling paths:
 
@@ -115,7 +115,7 @@ get_complex_fastas(
 
 These Colab paths are currently **BETA** for Boltz-1, Chai-1, and OpenFold3. The legacy AlphaFold2-multimer and ESMFold notebook flows remain the best-validated APPRAISE paths at this moment.
 
-In `Colab_APPRAISE.ipynb`, Step 1.3 exposes the same `modeling_backend` selector used by the Python API, and Step 1.4 materializes the corresponding input files. Match the backend choice in Step 1 to the modeling block you plan to run next:
+In the archived advanced notebook, Step 1.3 exposes the same `modeling_backend` selector used by the Python API, and Step 1.4 materializes the corresponding input files. Match the backend choice in Step 1 to the modeling block you plan to run next:
 
 - `modeling_backend='colabfold'`: Step 2A or Step 2B
 - `modeling_backend='boltz1'`: Step 2C, which consumes APPRAISE-generated Boltz YAML inputs and writes nested Boltz result folders
