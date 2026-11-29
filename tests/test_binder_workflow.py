@@ -186,7 +186,13 @@ def test_widget_uploads_feed_the_same_validated_sequences():
     import ipywidgets
 
     if ipywidgets.__version__.startswith("7."):
-        form.binder_file.value = {"binders.csv": {"content": text}}
+        form.binder_file.set_state(
+            {
+                "metadata": [{"name": "binders.csv", "type": "text/csv", "size": len(text)}],
+                "data": [memoryview(text)],
+                "_counter": 1,
+            }
+        )
     else:
         from datetime import datetime, timezone
 
