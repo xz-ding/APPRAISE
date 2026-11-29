@@ -126,7 +126,7 @@ Select a free GPU and the desired validation workflow in the notebook. The two-n
 | ColabFold2 preview ESMFold2-Fast | The v3.1.20 port with a streamed ESM-C loader ran both orders of the 554-residue competition on a free T4. All ten structures and 20 measurements passed. The five-output protocol uses seeds 0–4 with one sample per seed. [Live validation](implementation-status.md#free-colab-validation) |
 | ColabFold 1.6.3 | AlphaFold2-multimer v2 with templates completed both input orders on a free T4, with ten distinct structures and 20 measurements. The five-output protocol uses five model checkpoints at one seed. Resume reused the first saved structure. [Live validation](implementation-status.md#free-colab-validation) |
 | Legacy AlphaFold2 choices, ESMFold v1, Boltz-1, Chai-1 and external OpenFold3 | The separate manual notebook retains these paths. Boltz-1, Chai-1 and OpenFold3 retain their existing beta status. |
-| JapanFold API folding | Planned for the Colab notebook and Python interface. [Integration requirements](#planned-japanfold-integration) |
+| JapanFold API folding | ESMFold2-Fast and ESMFold2 Standard for three protein chains. APPRAISE runs analysis locally after hosted predictions finish. [Set up JapanFold](#fold-on-japanfold) |
 
 ### Measured peptide and miniprotein inputs
 
@@ -162,11 +162,58 @@ The first hosted prediction cost $0.002617. Multiply estimated processor-hours b
 
 For fresh β₂AR predictions, `auto` selects AlphaFold2-multimer v2 with templates on a Colab Tesla T4 with at least 4 GiB of free GPU memory. The threshold leaves headroom above the 3,083 MiB observed in the guided run. A resumed run keeps the selected engine. Saved structures and archival measurements are available on CPU. ESMFold2-Fast remains experimental. The all-JapanFold comparison reached ρ = 33/35 against the experimental order and placed Nb80 fifth. The six-candidate qualification gate requires 180 structures, 360 measurements, ρ of at least 29/35, and unique first and last places for Nb6B9 and Nb80. [Benchmark results](implementation-status.md#japanfold-benchmark-and-ranking)
 
-## Planned JapanFold integration
+## Fold on JapanFold
 
-Use the same APPRAISE workflow from Colab and Python. The user supplies a JapanFold API key through Colab Secrets or the `JAPANFOLD_API_KEY` environment variable, a maximum number of parallel jobs, and a spending cap in USD. Before submission, show the folding method, prediction count, and labeled estimate of JapanFold's charge alongside the spending cap. Each target counts toward the parallel limit, including targets grouped into one provider job. Reserve the possible charge for each outstanding prediction and reconcile it against the provider receipt before starting more work. [JapanFold prediction API](https://japanfold.aiand.com/docs/predictions/) · [JapanFold billing](https://japanfold.aiand.com/docs/billing/)
+APPRAISE 1.5.0 can send three-chain, protein-only competitions to JapanFold from a CPU Colab session or Python. Select the JapanFold ESMFold2-Fast or Standard checkpoint explicitly. APPRAISE submits one sample per provider job and validates the returned model, settings, chains, and native confidence before scoring. It keeps the two hosted checkpoints distinct. The historical ESMFold2-Fast recommendation remains experimental. [JapanFold prediction API](https://japanfold.aiand.com/docs/predictions/) · [APPRAISE benchmark](implementation-status.md#japanfold-benchmark-and-ranking)
 
-Save submission identities and JapanFold job IDs so a resumed run monitors existing jobs without duplicate charges. Show progress, partial failures, and recorded spend in APPRAISE. Download results automatically and verify each structure's chains, sequence, and sample identity before passing it to quantification and scoring. Start the final ranking when the selected comparison has the required coverage. Verify each supported folding method's actual settings and output format before listing it as available. [JapanFold jobs API](https://japanfold.aiand.com/docs/jobs/)
+### Run in Colab
+
+1. Add your key as `JAPANFOLD_API_KEY` in **Colab Secrets** and grant the notebook access to that secret.
+2. In the public notebook, select **JapanFold (hosted, billed)** and choose the example or your own CSVs. Set the checkpoint, parallel job limit, and USD spending cap in **JapanFold**. The cap starts at $0.
+3. Run the setup cells to preview the workload and estimated JapanFold charge. **Run or resume the competition** submits jobs within the cap and displays their status, settled charges, and reservations. When every prediction passes validation, APPRAISE writes the ranking and heatmap and the results cell displays them.
+
+Use a persistent checkpoint directory for runs that may span Colab sessions. JapanFold continues accepted jobs independently of Colab. After a disconnect, reconnect, reopen the same run directory using the same workflow and model, and rerun the notebook to retrieve results and finish APPRAISE analysis. [Open Colab](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/notebooks/Colab_APPRAISE.ipynb) · [JapanFold authentication](https://japanfold.aiand.com/docs/authentication/)
+
+### Run from Python or a command
+
+Set `JAPANFOLD_API_KEY` in the process environment. Python callers can also pass an in-memory key as `run(config, japanfold_api_key=key)` or `resume(directory, japanfold_api_key=key)`. APPRAISE keeps the key out of run files and command-line arguments.
+
+```python
+from appraise.runner import RunConfig, preflight, run
+
+config = RunConfig(
+    example="b2ar-two",
+    engine="japanfold",
+    predictions_per_input=1,
+    output_dir="runs/japanfold-example",
+    japanfold_model="esmfold2-fast",
+    japanfold_max_parallel_jobs=2,
+    japanfold_max_spend_usd="0.25",
+)
+
+print(preflight(config)["japanfold"])
+
+def progress(event):
+    if "japanfold" in event:
+        state = event["japanfold"]
+        print(state["ready"], state["running"], state["settled_micros"])
+
+result = run(config, progress=progress)
+```
+
+```sh
+python -m appraise run --example b2ar-two --engine japanfold --predictions-per-input 1 \
+  --japanfold-max-parallel-jobs 2 --japanfold-max-spend-usd 0.25 --output runs/japanfold-example
+python -m appraise resume --run-dir runs/japanfold-example
+```
+
+Add `--preview` for a read-only estimate. If the cap blocks a later submission, set `--japanfold-max-spend-usd` on the same `resume` command to authorize a new cap for that run. Change `--japanfold-max-parallel-jobs` the same way. Existing jobs keep their identities and reservations. Use a new run directory for a different input panel, model, or seed.
+
+### Billing and recovery
+
+**JapanFold (ai&) charges the JapanFold account for actual processor time.** The preview labels the recent provider usage estimate separately from the larger reservation based on the documented job watchdog and processor-hour rate. The reservation keeps each queued, running, or unsettled job within APPRAISE’s local launch budget. The cap controls new submissions from this run directory. JapanFold meters and settles the charge on its own account. Charges from other clients are outside this calculation. APPRAISE stops submitting if a receipt exceeds its reservation. [JapanFold pricing and limits](https://japanfold.aiand.com/docs/models-and-limits/#limits) · [Job usage receipts](https://japanfold.aiand.com/docs/jobs/#the-job-object)
+
+The result includes the job IDs, ready/queued/running counts, and `cap_micros`, `settled_micros`, and `reserved_micros` in millionths of a US dollar. Each job’s original archive and billing receipt are saved under `japanfold/`. If a submit response is lost, APPRAISE keeps its reservation and looks for the exact original job on resume. Provider failures and partial deliveries leave the validated measurements available as `partial_measurements.csv` when coverage permits. The full ranking appears after the complete panel passes validation. Each runner invocation monitors for up to one hour. A longer queue can be resumed from the same directory. [JapanFold jobs and retention](https://japanfold.aiand.com/docs/jobs/)
 
 ## Files and failures
 

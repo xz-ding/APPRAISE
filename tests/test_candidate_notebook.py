@@ -18,7 +18,7 @@ def test_cpu_setup_skips_all_folding_installs(tmp_path):
     namespace = dict(engine="reference", fresh=False, project=tmp_path, workflow="Published six-nanobody measurements",
                      Path=Path, subprocess=subprocess, sys=sys, time=time, json=json)
     def receipt(*args, **kwargs):
-        return json.dumps({"source": namespace["revision"], "version": "1.4.0", "python": "3.12"})
+        return json.dumps({"source": namespace["revision"], "version": "1.5.0", "python": "3.12"})
     with patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as calls, patch("subprocess.check_output", receipt):
         exec(compile(source("install"), "install", "exec"), namespace)
     args = [str(arg) for call in calls.call_args_list for arg in call.args[0]]
@@ -61,3 +61,63 @@ def test_public_notebook_installs_the_exact_pypi_release_and_runs_saved_example(
     result = namespace["result"]
     assert result["status"] == "complete" and result["completed_measurements"] == 20
     assert {"ranking.csv", "heatmap.png"} <= set(result["artifacts"])
+
+
+def test_hosted_notebook_passes_secret_only_to_child_environment(tmp_path, monkeypatch):
+    import contextlib
+    import os
+    from types import SimpleNamespace
+
+    token = "japanfold-notebook-test-secret"
+    key_requests = []
+    userdata = SimpleNamespace(get=lambda name: key_requests.append(name) or token,
+                               SecretNotFoundError=KeyError, NotebookAccessError=PermissionError)
+    monkeypatch.setitem(sys.modules, "google.colab", SimpleNamespace(userdata=userdata))
+    monkeypatch.delenv("JAPANFOLD_API_KEY", raising=False)
+    calls = []
+
+    def execute(command, *, stdout, stderr, text, env):
+        calls.append(command)
+        assert token not in repr(command)
+        assert env["JAPANFOLD_API_KEY"] == token
+        assert os.environ.get("JAPANFOLD_API_KEY") is None
+        json.dump({"status": "complete", "completed_predictions": 2, "completed_measurements": 4}, stdout)
+        return contextlib.nullcontext(SimpleNamespace(stderr=(), returncode=0))
+
+    config = dict(python=sys.executable, run_dir=tmp_path / "hosted", example="b2ar-two", engine="japanfold",
+                  fresh=True, subprocess=subprocess, json=json,
+                  japanfold_args=["--japanfold-model", "esmfold2-fast", "--japanfold-max-spend-usd", "0.25"],
+                  japanfold_limits=["--japanfold-max-spend-usd", "0.25"])
+    cell = compile(source("run"), "hosted run", "exec")
+    with patch("subprocess.Popen", execute):
+        exec(cell, config)
+        config["run_dir"].mkdir()
+        (config["run_dir"] / "run_manifest.json").write_text("{}")
+        exec(cell, config)
+    assert key_requests == ["JAPANFOLD_API_KEY", "JAPANFOLD_API_KEY"]
+    assert calls[0][3] == "run" and "--japanfold-model" in calls[0]
+    assert calls[1][3] == "resume" and "--japanfold-model" not in calls[1]
+    assert all("--japanfold-max-spend-usd" in cmd for cmd in calls)
+
+
+def test_hosted_colab_preview_has_no_local_folding_dependencies(tmp_path, capsys):
+    run_dir = tmp_path / "run"
+    namespace = dict(engine="japanfold", fresh=True, example="b2ar-two", run_dir=run_dir, project=tmp_path,
+                     workflow="JapanFold (hosted, billed)", Path=Path, subprocess=subprocess, sys=sys, time=time, json=json,
+                     japanfold_args=["--japanfold-model", "esmfold2-fast", "--japanfold-max-spend-usd", "0.25"])
+    preview = {"expected_jobs": 2, "expected_predictions": 2, "expected_measurements": 4, "max_complex_residues": 554,
+               "selection_reason": "Hosted folding", "japanfold": {"estimated_total_usd": 0.004, "cap_micros": 250_000,
+               "parallel_limit": 2, "reserve_micros_per_job": 112667}}
+
+    def execute(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, json.dumps(preview) if "--preview" in command else "")
+
+    def receipt(*args, **kwargs):
+        return json.dumps({"source": namespace["revision"], "version": "1.5.0", "python": "3.12"})
+
+    with patch("subprocess.run", side_effect=execute) as calls, patch("subprocess.check_output", receipt):
+        exec(compile(source("install"), "hosted setup", "exec"), namespace)
+    assert not any("alphafold3-colabfold" in repr(c) or "sokrypton" in repr(c) or "jax" in repr(c) for c in calls.call_args_list)
+    assert any("--preview" in c.args[0] for c in calls.call_args_list)
+    text = capsys.readouterr().out
+    assert "Estimated JapanFold charge" in text and "JapanFold bills actual processor time" in text
