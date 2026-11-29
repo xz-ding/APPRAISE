@@ -1,13 +1,13 @@
 # Run the β₂AR nanobody example
 
-Choose **Runtime → Run all** in Colab-APPRAISE. The default reads ten archived AlphaFold2-multimer structures, checks their three chain sequences, measures the two candidates in each structure and displays a rank table and heatmap. Nb6B9 ranks first and Nb80 second. The download buttons and the printed output directory provide the results. [Open the notebook](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb)
+Open the archived example notebook and choose **Runtime → Run all**. Its default reads ten archived AlphaFold2-multimer structures, checks their three chain sequences, measures the two candidates in each structure and displays a rank table and heatmap. Nb6B9 ranks first and Nb80 second. The download buttons and the printed output directory provide the results. [Open the archived example](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/c2811bfc35f00fb7995e6a9db73c33c23afebdb6/notebooks/Colab_APPRAISE.ipynb) · [Rank your own binders](binder-ranking.md)
 
 ## Use the same workflow locally
 
 Install APPRAISE in a Python 3.12 virtual environment. Commands write one JSON result to stdout and progress to stderr.
 
 ```sh
-python -m pip install 'appraise[structures]==1.5.0'
+python -m pip install 'appraise[structures]==1.6.0'
 python -m appraise score --example b2ar-saved --output runs/saved
 python -m appraise resume --run-dir runs/saved
 python -m appraise score --example b2ar-reference --output runs/reference
@@ -53,22 +53,23 @@ In an environment prepared with that engine, the matching command is
 python -m appraise run --example b2ar-panel --candidates-csv my-nanobodies.csv --engine esmfold2-fast --output runs/my-panel
 ```
 
-The preset checks the 314-residue activated β₂AR construct and both 120-residue nanobodies. It uses the N terminus as the membrane anchor. Dmax is the maximum dimension of the receptor in ångströms. The axial ratio describes the major and minor axes of its fitted ellipsoid. The published values are 93.8 Å and 2.23, with a reported minor radius of 21 Å. The two-candidate structures have 554 residues and three protein chains. Other receptor constructs require their own geometry and justified anchor. [Construct and measurement sources](../appraise/examples/b2ar/SOURCE.md)
+The preset checks the 314-residue activated β₂AR construct and both 120-residue nanobodies. It uses the N terminus as the membrane anchor. Dmax is the maximum dimension of the receptor in ångströms. The axial ratio describes the major and minor axes of its fitted ellipsoid. The published values are 93.8 Å and 2.23, with a reported minor radius of 21 Å. The two-candidate structures have 554 residues and three protein chains. Membrane scoring on other receptor constructs uses their own geometry and justified anchor. [Construct and measurement sources](../appraise/examples/b2ar/SOURCE.md)
 
 ## Run your own pairwise panel
 
-APPRAISE 1.4.0 adds custom inputs to the shared Python, command-line, and Colab runner. Supply a candidate CSV with `peptide_name` and `peptide_seq` columns and a receptor CSV with one exact construct. For compatibility, the receptor CSV can use the original manuscript column names. If it contains multiple receptor rows, select one by its original name with `--receptor-name`.
+The shared runner accepts custom sequences. In Colab, start with the [binder ranking guide](binder-ranking.md). For Python and the CLI, the following fields support sequence-only or membrane scoring. Supply a candidate CSV with `peptide_name` and `peptide_seq` columns and a receptor CSV with one exact construct. For compatibility, the receptor CSV can use the original manuscript column names. If it contains multiple receptor rows, select one by its original name with `--receptor-name`.
 
 | Receptor CSV field | Value |
 |---|---|
 | `receptor_name` | A short label used in the job name. Spaces become hyphens. |
-| `receptor_seq` | The full single-chain sequence of the modeled construct. |
+| `receptor_seq` | The exact modeled construct. Separate physical chains with a colon for a multichain receptor. |
+| `scoring_mode` | Use `soluble` for sequence-only scoring, `contacts` for contacts and clashes, or `membrane` for supplied geometry. |
 | `anchor_site` | The biologically justified N terminus, C terminus, or a numbered residue in this construct. Enter `N-term`, `C-term`, or the sequence position. Saved models using a numbered anchor must use that sequence numbering. |
 | `dmax_angstrom` | The maximum dimension of the modeled receptor, in ångströms. |
 | `axial_ratio` | The ratio of the major and minor axes of the fitted receptor ellipsoid. |
 | `rminor_angstrom` | The minor radius of that ellipsoid, in ångströms. APPRAISE uses this value to scale the pocket depth. |
 
-The verified β₂AR preset fills all four geometry fields when the supplied sequence exactly matches and the geometry fields are blank. Other constructs require their own measured geometry and an anchor justified by the system being studied.
+The verified β₂AR preset fills all four geometry fields when the supplied sequence exactly matches and the geometry fields are blank. A new construct with no geometry defaults to sequence-only scoring. Supply all four fields for membrane scoring. Explicit `soluble` also selects sequence-only scoring on a known construct.
 
 This example writes both inputs for the published activated β₂AR construct and the two peptide runtime controls. It uses an explicit anchor and geometry. The preview reports two reciprocal inputs and 344 residues per model.
 
@@ -102,7 +103,7 @@ python -m appraise run --example custom --engine esmfold2-fast --candidates-csv 
   --receptor-csv receptor.csv --predictions-per-input 1 --seed 0 --output runs/peptide-controls
 ```
 
-In Colab, choose **My CSV files** and the folding engine, upload the two CSVs using the Files sidebar, and enter their paths in **Custom files**. Choose **Runtime → Run all** to preview the workload and run the competition. Use **Saved structures on CPU** to score predictions already on disk. Supply the prediction folder and its folding engine. Use one engine and protocol for the whole panel, and confirm that the B-factor column contains model pLDDT in units of 0–100. Automatic GPU selection remains scoped to the published β₂AR nanobody panel.
+In the current notebook, paste or upload sequences, then preview. To use saved predictions, choose **Advanced → Score existing structure files on CPU**, enter the folder and producer, and confirm the model pLDDT scale. [Public workflow](binder-ranking.md)
 
 For saved predictions, keep the APPRAISE job names in the filenames or parent directories. This example expects one structure for `b2AR_and_Chignolin_vs_TrpCageTC5b` and one for the reverse order. The runner reads PDB or mmCIF files and checks the exact receptor and candidate sequences. When sequences repeat across chains, use `--structure-chains A,B,C` or the equivalent Colab field to declare the producer's actual candidate 1, candidate 2, and receptor chain IDs.
 
@@ -117,7 +118,7 @@ Each run keeps normalized CSVs and verifies model checksums when resuming. Keep 
 
 ## Fresh predictions and interpretation
 
-Select a free GPU and the desired validation workflow in the notebook. The two-nanobody run requests ten new structures. Six nanobodies request 180, including both copies in each self-pair. The notebook displays these counts before installing a modeling engine. Enable `save_to_drive` to keep checkpoints in `MyDrive/APPRAISE/b2ar` across Colab sessions. With that option cleared, download the results before disconnecting. Choose the same workflow and panel after reconnecting to resume a saved run. Select a different output directory for a different engine, input or scientific protocol.
+In the archived example notebook, select a GPU and the desired validation workflow. The two-nanobody run requests ten new structures. Six nanobodies request 180, including both copies in each self-pair. The notebook displays these counts before installing a modeling engine. Enable `save_to_drive` to keep checkpoints in `MyDrive/APPRAISE/b2ar` across Colab sessions. With that option cleared, download the results before disconnecting. Choose the same workflow and panel after reconnecting to resume a saved run. Select a different output directory for a different engine, input or scientific protocol.
 
 | Route | Current evidence |
 |---|---|
@@ -164,13 +165,13 @@ For fresh β₂AR predictions, `auto` selects AlphaFold2-multimer v2 with templa
 
 ## Fold on JapanFold
 
-APPRAISE 1.5.0 can send three-chain, protein-only competitions to JapanFold from a CPU Colab session or Python. Select the JapanFold ESMFold2-Fast or Standard checkpoint explicitly. APPRAISE submits one sample per provider job and validates the returned model, settings, chains, and native confidence before scoring. It keeps the two hosted checkpoints distinct. The historical ESMFold2-Fast recommendation remains experimental. [JapanFold prediction API](https://japanfold.aiand.com/docs/predictions/) · [APPRAISE benchmark](implementation-status.md#japanfold-benchmark-and-ranking)
+APPRAISE can send protein-only single-binder assessments and pairwise competitions to JapanFold from a CPU Colab session or Python. The notebook supports separate physical chains in Advanced. Select the JapanFold ESMFold2-Fast or Standard checkpoint explicitly. APPRAISE submits one sample per provider job and validates the returned model, settings, chains, and native confidence before scoring. It keeps the two hosted checkpoints distinct. The historical ESMFold2-Fast recommendation remains experimental. [JapanFold prediction API](https://japanfold.aiand.com/docs/predictions/) · [APPRAISE benchmark](implementation-status.md#japanfold-benchmark-and-ranking)
 
 ### Run in Colab
 
 1. Add your key as `JAPANFOLD_API_KEY` in **Colab Secrets** and grant the notebook access to that secret.
-2. In the public notebook, select **JapanFold (hosted, billed)** and choose the example or your own CSVs. Set the checkpoint, parallel job limit, and USD spending cap in **JapanFold**. The cap starts at $0.
-3. Run the setup cells to preview the workload and estimated JapanFold charge. **Run or resume the competition** submits jobs within the cap and displays their status, settled charges, and reservations. When every prediction passes validation, APPRAISE writes the ranking and heatmap and the results cell displays them.
+2. Paste or upload your receptor and binders, select **JapanFold (paid)**, and enter the parallel job limit and USD cap. The cap starts at zero. The ESMFold2-Fast checkpoint is preselected. To change it, open Advanced.
+3. Click **Preview run** to inspect the estimated JapanFold charge and time, then **Rank binders**. APPRAISE monitors the predictions and displays the rankings and confidence automatically.
 
 Use a persistent checkpoint directory for runs that may span Colab sessions. JapanFold continues accepted jobs independently of Colab. After a disconnect, reconnect, reopen the same run directory using the same workflow and model, and rerun the notebook to retrieve results and finish APPRAISE analysis. [Open Colab](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [JapanFold authentication](https://japanfold.aiand.com/docs/authentication/)
 

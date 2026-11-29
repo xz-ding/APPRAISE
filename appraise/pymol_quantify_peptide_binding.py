@@ -428,7 +428,9 @@ def quantify_peptide_binding_in_pdb(pairwise_mode=True, \
     receptor_center = np.mean(receptor_coordinates, axis=0)
     receptor_Rg = np.sqrt(np.sum((receptor_coordinates - receptor_center)**2) / len(receptor_coordinates))
 
-    if anchor_site_global == 'C-term' or anchor_site_global == 'C':
+    if anchor_site_global == 'unanchored':
+        anchor_site_coordinates = np.full(3, np.nan)
+    elif anchor_site_global == 'C-term' or anchor_site_global == 'C':
         anchor_site_coordinates = np.mean(np.array(cmd.get_coords('{} and chain {}'.format(model_name, receptor_chain ))[-30:]), axis=0)
     elif anchor_site_global == 'N-term' or anchor_site_global == 'N':
         anchor_site_coordinates = np.mean(np.array(cmd.get_coords('{} and chain {}'.format(model_name, receptor_chain ))[0:30]), axis=0)

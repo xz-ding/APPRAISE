@@ -37,7 +37,7 @@ def main(argv=None):
             cmd.add_argument("--structures", dest="structures_dir")
             cmd.add_argument("--confidence", choices=["plddt-100"], help="Declare model pLDDT in the B-factor field")
             cmd.add_argument("--model-source", help="Name the engine that produced the saved predictions")
-            cmd.add_argument("--structure-chains", help="Ordered chain IDs for candidate 1, candidate 2 and receptor")
+            cmd.add_argument("--structure-chains", help="Physical chain IDs grouped by binder(s), then receptor")
     resume_command = commands.add_parser("resume", help="Verify and resume a run")
     resume_command.add_argument("--run-dir", required=True)
     _japanfold_limits(resume_command)

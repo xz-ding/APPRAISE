@@ -187,9 +187,10 @@ def protocol(model):
 
 
 def request_body(protocol, name, sequences, seed):
+    from .panel_inputs import chain_ids
     content = "version: 1\nsequences:\n" + "".join(
         f"  - protein: {{id: {chain}, sequence: {sequence}}}\n"
-        for chain, sequence in zip("ABC", sequences, strict=True)
+        for chain, sequence in zip(chain_ids(len(sequences)), sequences, strict=True)
     )
     return {"model": protocol["model"], "name": name, "targets": [{"name": "competition", "content": content}],
             "params": dict(protocol["params"], seed=seed)}
@@ -263,7 +264,7 @@ def _zip_members(archive, expected, limit):
         raise ValueError("The JapanFold archive has unexpected files or exceeds its size limit.")
 
 
-def unpack_prediction(archive, model, residues, remote_results, job_id):
+def unpack_prediction(archive, model, residues, remote_results, job_id, *, chain_count=3):
     """Return the one native structure and its confidence row after validating the archive."""
     target = "competition"
     native_files = {target + suffix for suffix in (".cif", "_pae.json", "_pae.npz")}
@@ -278,7 +279,7 @@ def unpack_prediction(archive, model, residues, remote_results, job_id):
                 raise ValueError("The JapanFold archive does not match its result manifest.")
             row, = rows
             if (row.get("id") != target or row.get("status") != "ok" or row.get("samples") != 1
-                    or row.get("n_residues") != residues or row.get("n_chains") != 3 or row.get("msa") is not False
+                    or row.get("n_residues") != residues or row.get("n_chains") != chain_count or row.get("msa") is not False
                     or any(type(row.get(name)) not in (int, float) or not 0 <= row[name] <= 1
                            for name in ("plddt", "iptm"))):
                 raise ValueError("JapanFold returned incomplete or incompatible prediction metadata.")

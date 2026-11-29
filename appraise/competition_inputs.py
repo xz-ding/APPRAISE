@@ -45,12 +45,19 @@ def _sequence(value, name):
     return sequence
 
 
+def protein_sequence(value, name, *, multichain=True):
+    parts = value.split(":")
+    if len(parts) > 1 and not multichain:
+        raise ValueError("Enable multichain inputs in Advanced to use colon-separated physical chains.")
+    return ":".join(_sequence(part, name) for part in parts)
+
+
 def candidates(path):
     rows = csv_rows(path, ("peptide_name", "peptide_seq"))
     names = [_label(row["peptide_name"]) for row in rows]
-    if len(names) < 2 or len({name.casefold() for name in names}) != len(names):
-        raise ValueError("Supply at least two distinct candidate names in the candidate CSV.")
-    return {name: _sequence(row["peptide_seq"], name) for name, row in zip(names, rows)}
+    if not names or len({name.casefold() for name in names}) != len(names):
+        raise ValueError("Supply one or more distinct candidate names in the candidate CSV.")
+    return {name: protein_sequence(row["peptide_seq"], name) for name, row in zip(names, rows)}
 
 
 def receptor(path, selected_name, known):
@@ -64,9 +71,17 @@ def receptor(path, selected_name, known):
     values = {key: next((row[column] for column in columns if row.get(column)), "")
               for key, columns in _RECEPTOR_COLUMNS.items()}
     name = _label(values["name"])
-    sequence = _sequence(values["sequence"], name)
+    sequence = protein_sequence(values["sequence"], name)
     geometry = ("anchor", "dmax_angstrom", "axial_ratio", "rminor_angstrom")
-    if sequence == known["sequence"] and not any(values[key] for key in geometry):
+    mode = row.get("scoring_mode", "").lower()
+    if mode not in {"", "soluble", "membrane", "contacts"}:
+        raise ValueError("Choose soluble, contacts, or membrane receptor scoring.")
+    if mode in {"soluble", "contacts"} or (not mode and not any(values[key] for key in geometry) and sequence != known["sequence"]):
+        if any(values[key] for key in geometry):
+            raise ValueError("Use membrane scoring to supply an anchor and measured receptor dimensions.")
+        return dict(name=name, sequence=sequence, anchor="unanchored", scoring_mode=mode or "soluble",
+                    dmax_angstrom=None, axial_ratio=None, rminor_angstrom=None)
+    if not mode and sequence == known["sequence"] and not any(values[key] for key in geometry):
         return dict(known, name=name)
     if not all(values[key] for key in geometry):
         raise ValueError("Supply anchor_site, dmax_angstrom, axial_ratio and rminor_angstrom for this exact receptor construct.")
@@ -75,7 +90,7 @@ def receptor(path, selected_name, known):
         anchor = "N-term"
     elif anchor in {"c", "cterm", "cterminus"}:
         anchor = "C-term"
-    elif anchor.isdecimal() and 1 <= int(anchor) <= len(sequence):
+    elif anchor.isdecimal() and 1 <= int(anchor) <= len(sequence.replace(":", "")):
         anchor = int(anchor)
     else:
         raise ValueError("Choose N-term, C-term, or a residue number in the modeled receptor construct.")
@@ -105,7 +120,15 @@ def imported_structures(directory, jobs, predictions):
             continue
         if job not in sources:
             continue
-        sources[job].append({"path": str(path.relative_to(directory)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+        entry = {"path": str(path.relative_to(directory)), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        stems = [path.with_suffix(".confidence.json"), path.with_name(path.stem + "_summary_confidences.json")]
+        if "_unrelaxed_rank_" in path.stem:
+            stems.append(path.with_name(path.stem.replace("_unrelaxed_rank_", "_scores_rank_") + ".json"))
+        sidecar = next((candidate for candidate in stems if candidate.is_file()), None)
+        if sidecar is not None:
+            entry.update(confidence_path=str(sidecar.relative_to(directory)),
+                         confidence_sha256=hashlib.sha256(sidecar.read_bytes()).hexdigest())
+        sources[job].append(entry)
     for job, files in sources.items():
         if len(files) != predictions:
             raise ValueError(f"{job}: expected {predictions} saved predictions, found {len(files)}. "

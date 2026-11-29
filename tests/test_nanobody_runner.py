@@ -362,5 +362,6 @@ def test_custom_preflight_uses_exact_construct_and_established_engine_policy(tmp
     assert preview["expected_predictions"] == 2
     assert preview["settings"]["receptor"] == spec["receptor"]
     write_receptor(spec["receptor"]["sequence"][:-1])
-    with pytest.raises(ValueError, match="exact receptor construct"):
-        runner.preflight(config)
+    settings = runner.preflight(config)["settings"]["receptor"]
+    assert settings["scoring_mode"] == "soluble" and settings["anchor"] == "unanchored"
+    assert settings["rminor_angstrom"] is None
