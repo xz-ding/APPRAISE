@@ -54,6 +54,7 @@ def test_public_notebook_installs_the_exact_pypi_release_and_runs_saved_example(
     requirements = [cmd for cmd in calls.call_args_list if "appraise[structures]==1.5.0" in cmd.args[0]]
     assert len(requirements) == 1
     assert "https://pypi.org/simple" in requirements[0].args[0]
+    assert "--no-cache-dir" in requirements[0].args[0]
     assert json.loads(next(project.rglob("installation.json")).read_text())["source"] == "PyPI"
 
     namespace.update(python=sys.executable, run_dir=tmp_path / "saved", example="b2ar-saved")
