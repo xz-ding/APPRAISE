@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "as_of": "2026-11-28",
+  "as_of": "2026-11-29",
   "status": "published_and_public_colab_verified",
   "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
   "repository": "xz-ding/APPRAISE",
@@ -967,7 +967,7 @@
     "allocation_attempts": 1,
     "next_action": "When free T4 allocation is available, run the plan's peptide and miniprotein runtime and format checks."
   },
-  "current_release": {
+  "previous_release_1_4_0": {
     "as_of": "2026-11-28",
     "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
     "status": "published_and_verified",
@@ -1370,5 +1370,53 @@
       "japanfold": "The support guide records a future native API workflow for submission, monitoring, spending, and downstream scoring.",
       "skempi": "The eligibility and analysis protocol in section 7 is a follow-up beyond the first-release qualification."
     }
+  },
+  "current_release": {
+    "version": "1.5.0",
+    "as_of": "2026-11-29",
+    "status": "published_and_public_colab_verified",
+    "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
+    "package_pr": "https://github.com/xz-ding/APPRAISE/pull/8",
+    "package_merge": "6cc30ff2fed74a3931b733c4af2d1314aca5e094",
+    "publication": {
+      "tag": "v1.5.0",
+      "pypi_url": "https://pypi.org/project/appraise/1.5.0/",
+      "workflow": "https://github.com/xz-ding/APPRAISE/actions/runs/46276478383",
+      "sha256": {
+        "appraise-1.5.0-py3-none-any.whl": "ecd7fcef127ac65cbb843cc8846443816f71b66c2e9d1971b0f6070afed3b7dd",
+        "appraise-1.5.0.tar.gz": "7bb41fbca7e113fd8f30de0a938ed32433be5808283ae647ec14fc4c88c114cd"
+      }
+    },
+    "public_colab_japanfold": {
+      "date": "2026-11-29",
+      "status": "complete",
+      "notebook_url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/c2811bfc35f00fb7995e6a9db73c33c23afebdb6/notebooks/Colab_APPRAISE.ipynb",
+      "notebook_git_blob": "e4770e764a0872d4193e14eb1370fd33dc08a629",
+      "model": "esmfold2-fast",
+      "panel": "Two nanobodies binding activated β₂AR",
+      "ordered_inputs": 2,
+      "predictions": 10,
+      "measurements": 20,
+      "elapsed_seconds": 198.061,
+      "biller": "JapanFold (ai&)",
+      "currency": "USD",
+      "parallel_limit": 2,
+      "estimated_total_usd": 0.019,
+      "cap_micros": 250000,
+      "settled_micros": 12311,
+      "reserved_micros": 0,
+      "closed_receipts": 10,
+      "ranking_order": [
+        "Nb6B9",
+        "Nb80"
+      ],
+      "ranking_csv": "docs/results/colab-japanfold-esmfold2-fast-b2ar-two-ranking.csv",
+      "sha256": {
+        "heatmap.png": "32d9928ad351fc42335ae16cc90466d7063174aae082398c7027fc03fc3a8cf6",
+        "measurements.csv": "49a1e51bcd3a81caf13fcaeb6b9a7f26c4b8cf590f38a02d31612c0293540682",
+        "ranking.csv": "b4742905d4b8e7c3dda00e4a16a560940d61a236119245383d8a0b4926cbfa9a"
+      }
+    },
+    "scientific_qualification": "ESMFold2-Fast remains experimental under the six-nanobody criteria recorded in esmfold2.all_japanfold_benchmark."
   }
 }
