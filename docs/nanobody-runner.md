@@ -7,7 +7,7 @@ Open the archived example notebook and choose **Runtime → Run all**. Its defau
 Install APPRAISE in a Python 3.12 virtual environment. Commands write one JSON result to stdout and progress to stderr.
 
 ```sh
-python -m pip install 'appraise[structures]==1.6.0'
+python -m pip install 'appraise[structures]==1.6.1'
 python -m appraise score --example b2ar-saved --output runs/saved
 python -m appraise resume --run-dir runs/saved
 python -m appraise score --example b2ar-reference --output runs/reference
