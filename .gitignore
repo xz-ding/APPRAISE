@@ -1,2 +1,10 @@
-
 data/*
+
+.DS_Store
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ipynb_checkpoints/
