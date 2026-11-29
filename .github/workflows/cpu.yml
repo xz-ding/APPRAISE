@@ -28,7 +28,7 @@ jobs:
           python -m twine check --strict "$RUNNER_TEMP"/distributions/*
           python -m venv "$RUNNER_TEMP/appraise-wheel"
           wheel=( "$RUNNER_TEMP"/distributions/*.whl )
-          "$RUNNER_TEMP/appraise-wheel/bin/python" -m pip install "$wheel[structures]" pytest
+          "$RUNNER_TEMP/appraise-wheel/bin/python" -m pip install "$wheel[structures,colab]" pytest
       - name: Check the installed wheel outside the source checkout
         working-directory: ${{ runner.temp }}
         run: |
@@ -40,7 +40,7 @@ jobs:
           git fetch --no-tags --depth=1 origin c2811bfc35f00fb7995e6a9db73c33c23afebdb6
           "$RUNNER_TEMP/appraise-wheel/bin/python" -m pytest -q \
             tests/test_nanobody_runner.py tests/test_japanfold.py tests/test_archived_manual_notebook.py \
-            tests/test_colab_notebook.py tests/test_modeling_compatibility.py \
+            tests/test_colab_notebook.py tests/test_binder_workflow.py tests/test_modeling_compatibility.py \
             tests/test_scoring_workflows.py::ScoringWorkflowTests::test_fasta_generation_count_matches_demo_expectation \
             tests/test_scoring_workflows.py::ScoringWorkflowTests::test_database_quality_check_raises_helpful_error_on_empty_peptide_database \
             tests/test_scoring_workflows.py::ScoringWorkflowTests::test_read_appraise_database_recovers_legacy_na_peptide_placeholders

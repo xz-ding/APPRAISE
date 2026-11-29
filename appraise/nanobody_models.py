@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.request import urlopen
 
 from ._esmfold2_port import STREAMING_SHA256
+from .panel_inputs import chain_ids
 from .nanobody import panel
 
 
@@ -151,7 +152,7 @@ def predict(engine, job, names, index, base_seed, work, log, *, sequences=None):
     if sequences is None:
         spec = panel()
         sequences = [spec["candidates"][name] for name in names] + [spec["receptor"]["sequence"]]
-    seqs = sequences
+    seqs = [chain for role in sequences for chain in role.split(":")]
     path = Path(work)
     path.mkdir(parents=True, exist_ok=True)
     if engine == "colabfold":
@@ -163,7 +164,7 @@ def predict(engine, job, names, index, base_seed, work, log, *, sequences=None):
         command = [sys.executable, "-m", "colabfold.batch", str(fasta), str(out),
                    "--model-type", "alphafold2_multimer_v2", "--templates", "--num-models", "1",
                    "--model-order", str(index + 1), "--num-seeds", "1", "--random-seed", str(base_seed),
-                   "--num-recycle", "3", "--msa-mode", "mmseqs2_uniref_env"]
+                   "--num-recycle", "3", "--calc-extra-ptm", "--msa-mode", "mmseqs2_uniref_env"]
         usage = _checked_command(command, log)
         products = list(out.glob(f"*_unrelaxed_rank_*_model_{index+1}_seed_*.pdb"))
         cofactors = list(out.glob("*_scores_rank_*.json"))
@@ -177,7 +178,7 @@ def predict(engine, job, names, index, base_seed, work, log, *, sequences=None):
         seed = base_seed + index
         # AF3 JSON expresses identical copies as an array of assigned chain IDs.
         groups = {}
-        for chain_id, seq in zip("ABC", seqs):
+        for chain_id, seq in zip(chain_ids(len(seqs)), seqs):
             groups.setdefault(seq, []).append(chain_id)
         proteins = [{"protein": {"id": ids[0] if len(ids) == 1 else ids, "sequence": seq,
                                  "unpairedMsa": f">query\n{seq}\n", "pairedMsa": "", "templates": []}}

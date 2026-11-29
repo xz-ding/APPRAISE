@@ -27,6 +27,7 @@ class Prediction:
     payload: dict
     body: bytes
     residues: int
+    chain_count: int = 3
 
 
 def _predictions(root, jobs, settings, run_id):
@@ -36,11 +37,12 @@ def _predictions(root, jobs, settings, run_id):
     result = []
     for job, names in jobs.items():
         sequences = [*(settings["sequences"][name] for name in names), receptor]
+        sequences = [chain for role in sequences for chain in role.split(":")]
         for index in range(count):
             name = f"{prefix}-{len(result) + 1}"
             payload = japanfold.request_body(settings["protocol"], name, sequences, settings["seed"] + index)
             body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
-            result.append(Prediction(f"{job}/{index + 1}", root / name, payload, body, sum(map(len, sequences))))
+            result.append(Prediction(f"{job}/{index + 1}", root / name, payload, body, sum(map(len, sequences)), len(sequences)))
     return result
 
 
@@ -225,7 +227,7 @@ def _collect(client, prediction, record):
         return None, None
     archive = client.archive(job_id)
     try:
-        structure, row = japanfold.unpack_prediction(archive, prediction.payload["model"], prediction.residues, remote_results, job_id)
+        structure, row = japanfold.unpack_prediction(archive, prediction.payload["model"], prediction.residues, remote_results, job_id, chain_count=prediction.chain_count)
     except ValueError as exc:
         return None, JapanFoldIssue("japanfold_artifacts", str(exc),
                                    "Check the saved JapanFold job and resume to retrieve its existing output.", "failed")

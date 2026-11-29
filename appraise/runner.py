@@ -23,6 +23,7 @@ from .nanobody import comparison, evaluate, ordered_inputs, panel, reference_mea
 from .nanobody_models import PROTOCOLS, predict, runtime
 from .run_files import matches as _current, read_json as _read, sha256 as _hash, write as _write, write_json as _json
 from .utilities import SCORE_MATRIX_CMAP
+from .panel_inputs import chain_groups, chain_ids
 
 
 # These published jobs use identical inference settings and bytes in the generalized adapter.
@@ -113,8 +114,8 @@ def _configuration(config):
             raise ValueError("Supply --model-source with the folding engine or checkpoint used for these predictions.")
         if config.structure_chains is not None:
             structure_chains = [chain.strip() for chain in config.structure_chains.split(",")]
-            if len(set(structure_chains)) != 3 or len(structure_chains) != 3 or not all(c.isalnum() for c in structure_chains):
-                raise ValueError("Supply three distinct chain IDs in candidate 1, candidate 2, receptor order.")
+            if len(set(structure_chains)) != len(structure_chains) or not all(c.isalnum() for c in structure_chains):
+                raise ValueError("Supply distinct physical chain IDs in binder then receptor order.")
         engine = "structures"
     elif engine == "structures" or config.confidence or config.model_source or config.structure_chains:
         raise ValueError("Use a custom panel and --structures to measure saved predictions.")
@@ -144,8 +145,13 @@ def _configuration(config):
 
 def _plan(settings):
     jobs = ordered_inputs(settings["names"], settings["self_pairs"], settings["receptor"]["name"])
+    for names in jobs.values():
+        n = sum(len(role) for role in chain_groups(settings, names))
+        chain_ids(n)
+        if settings.get("structure_chains") and len(settings["structure_chains"]) != n:
+            raise ValueError("The declared physical chain IDs must match each ordered complex. Omit the list to match unique chains by sequence.")
     count = len(jobs) * settings["predictions_per_input"]
-    return jobs, {"expected_jobs": len(jobs), "expected_predictions": count, "expected_measurements": count * 2}
+    return jobs, {"expected_jobs": len(jobs), "expected_predictions": count, "expected_measurements": count * min(2, len(settings["names"]))}
 
 
 def preflight(config):
@@ -154,8 +160,8 @@ def preflight(config):
     if config.structures_dir and not Path(config.structures_dir).expanduser().is_dir():
         raise ValueError("Supply an existing directory containing the predicted structures.")
     jobs, counts = _plan(settings)
-    receptor_len = len(settings["receptor"]["sequence"])
-    max_residues = max(receptor_len + sum(len(settings["sequences"][name]) for name in pair) for pair in jobs.values())
+    receptor_len = len(settings["receptor"]["sequence"].replace(":", ""))
+    max_residues = max(receptor_len + sum(len(settings["sequences"][name].replace(":", "")) for name in pair) for pair in jobs.values())
     plan = dict(counts, settings=settings, runtime=hardware, output_dir=str(Path(config.output_dir).expanduser().resolve()),
                 max_complex_residues=max_residues, selection_reason=reason)
     if settings["engine"] == "japanfold":
@@ -189,7 +195,7 @@ def _select_engine(settings, hardware, saved_engine=None):
     if settings["example"] == "custom":
         spec = panel()
         receptor = settings["receptor"]
-        verified = all(receptor[key] == spec["receptor"][key] for key in receptor if key != "name")
+        verified = all(receptor.get(key) == val for key, val in spec["receptor"].items() if key != "name")
         if not verified or not set(settings["sequences"].values()) <= set(spec["candidates"].values()):
             return settings, ("Automatic GPU selection is scoped to the exact published β₂AR nanobody construct and candidates. "
                               "Select an engine explicitly to evaluate your inputs, or score saved model structures.")
@@ -208,9 +214,14 @@ def _select_engine(settings, hardware, saved_engine=None):
 def _sample_inputs(job, names, settings, index):
     engine = settings["engine"]
     receptor = settings["receptor"]
-    chains = [{"role": role, "input_id": chain, "name": name, "sequence_sha256": _hash(seq.encode())}
-              for role, chain, name, seq in zip(("candidate_1", "candidate_2", "receptor"), "ABC",
-                  [*names, receptor["name"]], [*(settings["sequences"][n] for n in names), receptor["sequence"]])]
+    groups = chain_groups(settings, names)
+    ids = iter(chain_ids(sum(map(len, groups))))
+    chains = []
+    for name, role, group in zip([*names, receptor["name"]],
+                                 [*(f"candidate_{i+1}" for i in range(len(names))), "receptor"], groups):
+        for sequence in group:
+            chains.append({"role": role, "input_id": next(ids), "name": name,
+                           "sequence_sha256": _hash(sequence.encode())})
     seed = None if engine in {"saved", "structures"} else settings["seed"]
     if engine in {"esmfold2-fast", "japanfold"}:
         seed += index
@@ -243,14 +254,23 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
     confidence = folder / "confidence.json"
     valid_bytes = (_current(target, record.get("structure_sha256"))
                    and (engine in {"saved", "structures"} or _current(confidence, record.get("confidence_sha256"))))
-    declared = "B,C,D" if engine == "saved" else "A,B,C"
+    expected_chains = chain_ids(len(record["identity"]["chains"]))
+    if source and source.get("confidence_path"):
+        digest = source["confidence_sha256"]
+        if not _current(confidence, digest):
+            external = Path(source_root) / source["confidence_path"]
+            if not _current(external, digest):
+                raise ValueError("Restore the original confidence sidecar before resuming.")
+            _write(confidence, external.read_bytes())
+        record["confidence_sha256"] = digest
+    declared = "B,C,D" if engine == "saved" else ",".join(expected_chains)
     if source is not None:
         declared = ",".join(settings["structure_chains"])
     def validation_key(chains, digest):
         return _hash(json.dumps([_revision("nanobody_structure"), record["fingerprint"], declared, chains, digest]).encode())
     if valid_bytes:
         prior = record.get("observed_chains", [])
-        if (len(prior) == 3 and len(set(prior)) == 3
+        if (len(prior) == len(expected_chains) and len(set(prior)) == len(prior)
                 and record.get("chain_validation") == validation_key(prior, record["structure_sha256"])):
             return target
         data = target.read_bytes()
@@ -296,10 +316,10 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
     candidate = scratch / target.name
     candidate.write_bytes(data)
     identity = scratch / "chains.json"
-    _worker(["--inspect", candidate, identity, *names, declared, *competition_args], log)
+    _worker(["--inspect", candidate, identity, names[0], names[-1] if len(names) == 2 else "", declared, *competition_args], log)
     chains = _read(identity)
-    if engine == "japanfold" and chains != list("ABC"):
-        raise ValueError("JapanFold structure chain IDs do not match the declared A, B, C roles.")
+    if engine == "japanfold" and chains != expected_chains:
+        raise ValueError("JapanFold structure chain IDs do not match the submitted protein chain IDs.")
     if not valid_bytes:
         _write(target, data)
     record.update(structure_sha256=_hash(data), observed_chains=chains, chain_validation=validation_key(chains, _hash(data)),
@@ -310,7 +330,7 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
     return target
 
 
-def _report(root, frame, settings):
+def _report(root, frame, settings, samples):
     # The scorer prints historical diagnostics. Keep CLI stdout exclusively machine-readable.
     with (root / "run.log").open("a", encoding="utf-8") as log, contextlib.redirect_stdout(log):
         scored, matrix, ranking = evaluate(frame, settings["names"], settings["predictions_per_input"],
@@ -318,6 +338,11 @@ def _report(root, frame, settings):
                                           sequences=settings["sequences"], receptor=settings["receptor"])
     order = ranking["peptide_name"].tolist()
     grid = matrix.reindex(index=order, columns=order)
+    from .competition_results import report
+    coverage = report(root, scored, settings, samples, ranking)
+    if settings["example"] == "custom":
+        ranking = ranking.merge(coverage, on="peptide_name", validate="one_to_one")
+    _write(root / "score_matrix.csv", grid.rename_axis("Binder").to_csv().encode())
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from io import BytesIO
@@ -325,17 +350,30 @@ def _report(root, frame, settings):
     fig = Figure(figsize=(max(4.8, 0.72 * len(order) + 2), max(4, 0.68 * len(order) + 1.5)), layout="constrained")
     FigureCanvasAgg(fig)
     ax = fig.subplots()
-    limit = max(1.0, np.nanmax(np.abs(grid.to_numpy())))
+    observed = grid.to_numpy()[grid.notna().to_numpy()]
+    limit = max(1.0, np.max(np.abs(observed))) if observed.size else 1.0
     from matplotlib import colormaps
     cmap = colormaps[SCORE_MATRIX_CMAP].with_extremes(bad="#e4e4e4")
-    im = ax.imshow(grid.to_numpy(), cmap=cmap, vmin=-limit, vmax=limit)
-    title = f'{settings["receptor"]["name"]} competition' if settings["example"] == "custom" else "β₂AR nanobody competition"
-    ax.set(xticks=range(len(order)), xticklabels=order, yticks=range(len(order)), yticklabels=order,
-           xlabel="Competitor", ylabel="Candidate", title=title)
-    ax.tick_params(axis="x", labelrotation=35)
-    for i, j in zip(*np.where(grid.isna())):
-        ax.text(j, i, "—", ha="center", va="center")
-    fig.colorbar(im, ax=ax, label="Mean APPRAISE ΔB")
+    if settings["example"] == "custom":
+        import seaborn as sns
+        # Same ranked square grid and two-standard-deviation scale as the original APPRAISE heatmap.
+        spread = 2 * np.std(observed) if observed.size else 0
+        limit = spread if spread > 0 else limit
+        ax.set_facecolor("#e4e4e4")
+        sns.heatmap(grid, ax=ax, cmap=cmap, center=0, vmin=-limit, vmax=limit, square=True,
+                    xticklabels=order, yticklabels=order, cbar_kws={"label": "Mean APPRAISE ΔB"})
+        ax.set(xlabel="Competitor binder", ylabel="Binder of interest (POI)", title=settings["receptor"]["name"])
+        ax.tick_params(axis="x", labelrotation=90)
+        ax.tick_params(axis="y", labelrotation=0)
+    else:
+        im = ax.imshow(grid.to_numpy(), cmap=cmap, vmin=-limit, vmax=limit)
+        title = "β₂AR nanobody competition"
+        ax.set(xticks=range(len(order)), xticklabels=order, yticks=range(len(order)), yticklabels=order,
+               xlabel="Competitor", ylabel="Candidate", title=title)
+        ax.tick_params(axis="x", labelrotation=35)
+        for i, j in zip(*np.where(grid.isna())):
+            ax.text(j, i, "—", ha="center", va="center")
+        fig.colorbar(im, ax=ax, label="Mean APPRAISE ΔB")
     buffer = BytesIO()
     fig.savefig(buffer, format="png", dpi=140)
     _write(root / "heatmap.png", buffer.getvalue())
@@ -415,11 +453,12 @@ def _execute(root, settings, manifest, result, report_progress, japanfold_api_ke
                     identity["source"] = manifest["source_structures"][job][i]
                 fingerprint = _hash(json.dumps([identity, manifest["inference_revision"]], sort_keys=True).encode())
                 sample = manifest["samples"].setdefault(key, {})
-                if (__version__ in {"1.4.0", "1.5.0"} and manifest.get("previous_inference_revision") == _RELEASE_132_INFERENCE
-                        and sample.get("identity") == identity):
-                    previous = _hash(json.dumps([identity, _RELEASE_132_INFERENCE], sort_keys=True).encode())
-                    if sample.get("fingerprint") == previous:
-                        sample["fingerprint"] = fingerprint
+                if sample.get("identity") == identity:
+                    for revision in manifest.get("compatible_inference_revisions", []):
+                        previous = _hash(json.dumps([identity, revision], sort_keys=True).encode())
+                        if sample.get("fingerprint") == previous:
+                            sample["fingerprint"] = fingerprint
+                            break
                 if sample.get("fingerprint") != fingerprint:
                     sample.clear()
                     sample.update(identity=identity, fingerprint=fingerprint)
@@ -434,7 +473,8 @@ def _execute(root, settings, manifest, result, report_progress, japanfold_api_ke
                         competition = Path(scratch) / "competition.json"
                         _json(competition, {"sequences": [*(settings["sequences"][name] for name in names),
                                                          settings["receptor"]["sequence"]],
-                                            "anchor": settings["receptor"]["anchor"]})
+                                            "anchor": settings["receptor"]["anchor"],
+                                            "scoring_mode": settings["receptor"].get("scoring_mode", "membrane")})
                         competition_args = ["--competition", competition]
                     structure = _prepare_structure(folder, Path(scratch), job, names, i, settings, sample, log,
                                                    source_root=source_root, competition_args=competition_args, hosted=hosted)
@@ -445,7 +485,8 @@ def _execute(root, settings, manifest, result, report_progress, japanfold_api_ke
                     if sample.get("quantification_revision") != quant_revision or not _current(measurements, sample.get("measurement_sha256")):
                         with tempfile.TemporaryDirectory(prefix="appraise-quant-") as quant:
                             rows = Path(quant) / "rows.csv"
-                            _worker([structure, rows, *names, ",".join(sample["observed_chains"]), *competition_args], log)
+                            _worker([structure, rows, names[0], names[-1] if len(names) == 2 else "",
+                                     ",".join(sample["observed_chains"]), *competition_args], log)
                             _write(measurements, rows.read_bytes())
                         sample.update(quantification_revision=quant_revision, measurement_sha256=_hash(measurements.read_bytes()))
                     identity_columns = ("model_name", "receptor_name", "peptide_name", "peptide_chain", "peptide_seq")
@@ -466,13 +507,14 @@ def _execute(root, settings, manifest, result, report_progress, japanfold_api_ke
             raise hosted_issue
         frame = pd.concat(chunks, ignore_index=True)
     checkpoint("ranking")
-    scientific = _report(root, frame, settings)
+    scientific = _report(root, frame, settings, manifest["samples"])
     if scientific is not None:
         evidence = {"reference": "published AlphaFold2 measurements", "japanfold": settings["protocol"]["engine"]}
         scientific["evidence"] = evidence.get(engine, "newly generated structures")
         result["comparison"] = scientific
     result["artifacts"] = {name: {"path": str(root / name), "sha256": _hash((root / name).read_bytes())}
-                           for name in ("measurements.csv", "ranking.csv", "heatmap.png")}
+                           for name in ("measurements.csv", "ranking.csv", "heatmap.png", "score_matrix.csv", "coverage.csv",
+                                        "competition_results.csv", "confidence_summary.csv", "model_confidence_summary.csv", "chain_interfaces.csv")}
     if engine == "japanfold":
         (root / "partial_measurements.csv").unlink(missing_ok=True)
     checkpoint("finished")
@@ -538,6 +580,9 @@ def run(config, *, progress=None, japanfold_api_key=None):
                 normalized = pd.DataFrame([dict(receptor_name=receptor["name"], receptor_seq=receptor["sequence"],
                                                 anchor_site=receptor["anchor"], dmax_angstrom=receptor["dmax_angstrom"],
                                                 axial_ratio=receptor["axial_ratio"], rminor_angstrom=receptor["rminor_angstrom"])])
+                if "scoring_mode" in receptor:
+                    normalized["scoring_mode"] = receptor["scoring_mode"]
+                    normalized["anchor_site"] = ""
                 _write(root / "receptor.csv", normalized.to_csv(index=False).encode())
                 manifest["config"].update(receptor_csv="receptor.csv", receptor_name=None)
         if settings["engine"] == "japanfold":
@@ -551,9 +596,16 @@ def run(config, *, progress=None, japanfold_api_key=None):
         inference_revision = "b2ar-structure-v1/" + _revision("nanobody_models", "_esmfold2_port")
         if settings["engine"] == "japanfold":
             inference_revision = "japanfold-structure-v1/" + _revision("japanfold")
+        previous = manifest.get("inference_revision")
+        compatible = {_RELEASE_132_INFERENCE,
+                      "b2ar-structure-v1/e708894b90035865eb87b6722a56343b32dfda7676827f9ebecc1093a95c544a",
+                      "japanfold-structure-v1/bc89228d982ca646883692d585ac012b7686bc703dfec67d204b7fdd19e17e4d"}
+        if previous in compatible:
+            manifest["compatible_inference_revisions"] = sorted(compatible.intersection(
+                [*manifest.get("compatible_inference_revisions", []), previous, manifest.get("previous_inference_revision")]))
         manifest.update(inference_revision=inference_revision,
                         quantification_revision=_revision("pymol_quantify_peptide_binding", "nanobody_structure") + "/" + hardware["packages"].get("pymol-open-source", "unknown"),
-                        scoring_revision=_revision("nanobody", "score_calculation", "utilities"))
+                        scoring_revision=_revision("nanobody", "score_calculation", "utilities", "competition_results"))
         segment = {"start": _now(), "environment": hardware, "package_version": __version__}
         manifest["segments"].append(segment)
         result.update(run_id=manifest["run_id"], status="interrupted")

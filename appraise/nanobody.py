@@ -25,6 +25,8 @@ def panel():
 
 
 def ordered_inputs(names, self_pairs, receptor_name="b2AR"):
+    if len(names) == 1 and not self_pairs:
+        return {f"{receptor_name}_and_{names[0]}": (names[0],)}
     return {
         f"{receptor_name}_and_{left}_vs_{right}": (left, right)
         for left, right in itertools.product(names, repeat=2)
@@ -48,6 +50,23 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequenc
     df = frame.copy()
     if df.empty:
         raise ValueError("No competition measurements were found. Check the structure directory.")
+    mode = receptor.get("scoring_mode", "membrane")
+    if len(names) == 1 and not self_pairs:
+        name, = names
+        if (len(df) != predictions or df.model_name.nunique() != predictions or set(df.peptide_name) != {name}
+                or set(df.peptide_seq) != {sequences[name].replace(":", "")} or set(df.receptor_name) != {receptor["name"]}
+                or set(df.model_name.map(extract_appraise_job_name)) != set(jobs)):
+            raise ValueError("The single-binder measurements do not match the supplied panel.")
+        df["competitor"] = None
+        df["receptor_Rminor"] = df.get("model_rminor_angstrom", receptor["rminor_angstrom"])
+        scored = calculate_scores(df, version=1.2, pairwise=False, angle_constraint=mode == "membrane",
+                                  depth_constraint=mode != "contacts")
+        if not np.isfinite(scored["B_POI"]).all():
+            raise ValueError("The single-binder assessment contains an undefined score.")
+        scored["Delta_B"] = np.nan
+        summary = pd.DataFrame([dict(peptide_name=name, rank=np.nan, Delta_B=np.nan, win_fraction=np.nan,
+                                     mean_B_POI=scored["B_POI"].mean())])
+        return scored, pd.DataFrame(np.nan, index=names, columns=names), summary
     if df[["model_name", "peptide_chain", "peptide_name", "peptide_seq", "competitors"]].isna().any().any():
         raise ValueError("Missing model, chain or candidate identity in the measurements.")
     if set(df["receptor_name"]) != {receptor["name"]} or set(df["anchor_site"].map(str)) != {str(receptor["anchor"])}:
@@ -65,7 +84,7 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequenc
         if sorted(observations["peptide_name"]) != expected:
             raise ValueError(f"Candidate identities disagree with the ordered input for {model}.")
         for row in observations.itertuples():
-            seq = sequences[row.peptide_name]
+            seq = sequences[row.peptide_name].replace(":", "")
             # The historical PyMOL writer saved just the first 70-character FASTA line.
             if row.peptide_seq != (seq[:70] if historical else seq):
                 raise ValueError(f"Sequence mismatch for {row.peptide_name} in {model}.")
@@ -73,8 +92,8 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequenc
             if not isinstance(competitor, list) or len(competitor) != 1 or sorted([row.peptide_name, *competitor]) != expected:
                 raise ValueError(f"Competitor does not match the input for {model}.")
     df["competitor"] = df["competitors"].map(lambda value: ast.literal_eval(value)[0])
-    df["receptor_Rminor"] = receptor["rminor_angstrom"]
-    scored = calculate_scores(df, version=1.2)
+    df["receptor_Rminor"] = df.get("model_rminor_angstrom", receptor["rminor_angstrom"])
+    scored = calculate_scores(df, version=1.2, angle_constraint=mode == "membrane", depth_constraint=mode != "contacts")
     if not np.isfinite(scored["Delta_B"]).all():
         raise ValueError("One or more structures have an undefined APPRAISE score.")
     means = scored.groupby(["peptide_name", "competitor"], observed=True)["Delta_B"].mean().reset_index()
