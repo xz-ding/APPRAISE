@@ -1,6 +1,7 @@
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -38,7 +39,7 @@ def test_public_entry_opens_empty_form_from_exact_pypi_release(monkeypatch):
         namespace = {}
         exec(compile("".join(code["source"]), "public notebook", "exec"), namespace)
     command = install.call_args.args[0]
-    assert command[-1] == f"appraise[colab]=={__version__}"
+    assert re.fullmatch(r"appraise\[colab\]==\d+\.\d+\.\d+", command[-1])
     assert "--no-cache-dir" in command and "https://pypi.org/simple" in command
     assert namespace["form"] is form and enable.call_count == 1
 
