@@ -24,7 +24,7 @@ The advanced notebook supports these modeling paths:
 
 At the moment, support beyond AlphaFold2-multimer and ESMFold is **BETA** only. Boltz-1, Chai-1, and OpenFold3 integration are available for early adopters, but they have not yet been validated as extensively as the legacy APPRAISE workflows.
 
-**Planned support.** JapanFold API folding from Colab and Python, with user-set concurrency and spending limits, resumable job monitoring, and automatic APPRAISE analysis of verified predictions. [JapanFold integration requirements](docs/nanobody-runner.md#planned-japanfold-integration) · [ESMFold2 cost estimates and billing](docs/nanobody-runner.md#estimated-esmfold2-usage-costs)
+**Hosted folding.** Use JapanFold ESMFold2-Fast or Standard from Colab or Python. Set a parallel job limit and spending cap, follow job status, and get an APPRAISE ranking when the full panel is ready. JapanFold bills the provider account. [JapanFold setup and billing](docs/nanobody-runner.md#fold-on-japanfold) · [ESMFold2 cost estimates and billing](docs/nanobody-runner.md#estimated-esmfold2-usage-costs)
 
 Legacy compatibility is preserved:
 

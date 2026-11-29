@@ -3,7 +3,6 @@
 import contextlib
 import fcntl
 import gzip
-import hashlib
 import importlib.util
 import json
 import os
@@ -19,9 +18,10 @@ from pathlib import Path
 import pandas as pd
 
 from . import __version__
-from . import competition_inputs
+from . import competition_inputs, japanfold, japanfold_run
 from .nanobody import comparison, evaluate, ordered_inputs, panel, reference_measurements, resource
 from .nanobody_models import PROTOCOLS, predict, runtime
+from .run_files import matches as _current, read_json as _read, sha256 as _hash, write as _write, write_json as _json
 from .utilities import SCORE_MATRIX_CMAP
 
 
@@ -43,6 +43,9 @@ class RunConfig:
     confidence: str | None = None
     model_source: str | None = None
     structure_chains: str | None = None
+    japanfold_model: str = "esmfold2-fast"
+    japanfold_max_parallel_jobs: int = 1
+    japanfold_max_spend_usd: str | float | None = None
 
 
 class RunIssue(Exception):
@@ -51,40 +54,8 @@ class RunIssue(Exception):
         self.code, self.action, self.status = code, action, status
 
 
-def _hash(content):
-    return hashlib.sha256(content).hexdigest()
-
-
 def _revision(*modules):
     return _hash(b"".join(Path(__file__).with_name(name + ".py").read_bytes() for name in modules))
-
-
-def _json(path, data):
-    _write(path, (json.dumps(data, indent=2, sort_keys=True, allow_nan=False) + "\n").encode())
-
-
-def _write(path, content):
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        tmp = Path(stream.name)
-        try:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        except BaseException:
-            tmp.unlink(missing_ok=True)
-            raise
-    try:
-        os.replace(tmp, path)
-    finally:
-        tmp.unlink(missing_ok=True)
-
-
-def _read(path):
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _current(path, digest):
-    return bool(digest) and path.is_file() and _hash(path.read_bytes()) == digest
 
 
 def _now():
@@ -129,8 +100,8 @@ def _configuration(config):
         names = list(sequences)
     elif config.candidates_csv:
         raise ValueError("Choose b2ar-panel or custom to use a candidates CSV.")
-    if config.engine not in {"auto", "saved", "reference", "colabfold", "esmfold2-fast", "structures"}:
-        raise ValueError("Choose auto, colabfold, esmfold2-fast, saved, reference or structures.")
+    if config.engine not in {"auto", "saved", "reference", "colabfold", "esmfold2-fast", "structures", "japanfold"}:
+        raise ValueError("Choose auto, colabfold, esmfold2-fast, japanfold, saved, reference or structures.")
     engine = config.engine
     structure_chains = []
     if custom and config.structures_dir:
@@ -162,6 +133,12 @@ def _configuration(config):
         settings["protocol"] = {"engine": "Imported predictions", "source": config.model_source.strip(),
                                 "confidence": config.confidence}
         settings["structure_chains"] = structure_chains
+    if engine == "japanfold":
+        japanfold.limits(config.japanfold_max_parallel_jobs, config.japanfold_max_spend_usd)
+        settings["protocol"] = japanfold.protocol(config.japanfold_model)
+    elif (config.japanfold_max_spend_usd is not None or config.japanfold_max_parallel_jobs != 1
+          or config.japanfold_model != "esmfold2-fast"):
+        raise ValueError("Choose the japanfold engine to use JapanFold settings.")
     return settings
 
 
@@ -179,8 +156,13 @@ def preflight(config):
     jobs, counts = _plan(settings)
     receptor_len = len(settings["receptor"]["sequence"])
     max_residues = max(receptor_len + sum(len(settings["sequences"][name]) for name in pair) for pair in jobs.values())
-    return dict(counts, settings=settings, runtime=hardware, output_dir=str(Path(config.output_dir).expanduser().resolve()),
+    plan = dict(counts, settings=settings, runtime=hardware, output_dir=str(Path(config.output_dir).expanduser().resolve()),
                 max_complex_residues=max_residues, selection_reason=reason)
+    if settings["engine"] == "japanfold":
+        parallel, cap = japanfold.limits(config.japanfold_max_parallel_jobs, config.japanfold_max_spend_usd)
+        plan["japanfold"] = japanfold.quote(japanfold.Client(), config.japanfold_model, max_residues,
+                                          counts["expected_predictions"], parallel, cap)
+    return plan
 
 
 def _reason(engine):
@@ -191,12 +173,15 @@ def _reason(engine):
         "structures": "Measure saved protein predictions with declared model pLDDT on CPU.",
         "colabfold": "Explicit AlphaFold2-multimer v2 validation run with templates.",
         "esmfold2-fast": "Explicit experimental ColabFold2 preview ESMFold2-Fast validation run.",
+        "japanfold": "Fold on JapanFold and score on the current machine. JapanFold bills the provider account.",
     }[engine]
 
 
 def _select_engine(settings, hardware, saved_engine=None):
     if settings["engine"] != "auto":
         reason = _reason(settings["engine"])
+        if settings["engine"] == "japanfold":
+            reason = f"{settings['protocol']['engine']}. {reason}"
         if settings["example"] == "custom" and settings["engine"] in {"colabfold", "esmfold2-fast"}:
             reason += (" This is a custom input. Measured Colab T4 evidence covers the published 554-residue "
                        "three-chain pair and two shorter Fast runtime controls.")
@@ -227,28 +212,33 @@ def _sample_inputs(job, names, settings, index):
               for role, chain, name, seq in zip(("candidate_1", "candidate_2", "receptor"), "ABC",
                   [*names, receptor["name"]], [*(settings["sequences"][n] for n in names), receptor["sequence"]])]
     seed = None if engine in {"saved", "structures"} else settings["seed"]
-    if engine == "esmfold2-fast":
+    if engine in {"esmfold2-fast", "japanfold"}:
         seed += index
     return {"job": job, "chains": chains, "checkpoint_model": index + 1 if engine == "colabfold" else None,
             "seed": seed,
-            "sample_index": 0 if engine == "esmfold2-fast" else index,
+            "sample_index": 0 if engine in {"esmfold2-fast", "japanfold"} else index,
             "ordinal": index + 1, "engine": engine, "protocol": settings["protocol"]}
+
+
+def _worker_environment():
+    return {key: value for key, value in os.environ.items() if key != "JAPANFOLD_API_KEY"}
 
 
 def _worker(args, log):
     with log.open("a", encoding="utf-8") as stream:
         completed = subprocess.run([sys.executable, "-m", "appraise.nanobody_structure", *map(str, args)],
-                                   stdout=stream, stderr=subprocess.STDOUT)
+                                   stdout=stream, stderr=subprocess.STDOUT, env=_worker_environment())
     if completed.returncode:
         tail = log.read_bytes()[-3500:].decode(errors="replace").strip().splitlines()
         raise ValueError(tail[-1] if tail else f"PyMOL exited with code {completed.returncode}.")
 
 
-def _prepare_structure(folder, scratch, job, names, index, settings, record, log, *, source_root=None, competition_args=()):
+def _prepare_structure(folder, scratch, job, names, index, settings, record, log, *,
+                       source_root=None, competition_args=(), hosted=None):
     engine = settings["engine"]
     source = record["identity"].get("source")
     sequence_list = [*(settings["sequences"][name] for name in names), settings["receptor"]["sequence"]]
-    suffix = Path(source["path"]).suffix.lower() if source else (".cif" if engine == "esmfold2-fast" else ".pdb")
+    suffix = Path(source["path"]).suffix.lower() if source else (".cif" if engine in {"esmfold2-fast", "japanfold"} else ".pdb")
     target = folder / f"{job}_unrelaxed_model_{index + 1}{suffix}"
     confidence = folder / "confidence.json"
     valid_bytes = (_current(target, record.get("structure_sha256"))
@@ -280,6 +270,14 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
         if _hash(data) != source["sha256"]:
             raise ValueError(f"Saved prediction changed: {original}. Restore its original bytes or start a new run.")
         record["source_file"] = source["path"]
+    elif hosted is not None:
+        data = hosted["model"].read_bytes()
+        scores = hosted["confidence"].read_bytes()
+        if (_hash(data) != hosted["sha256"]["structure.cif"]
+                or _hash(scores) != hosted["sha256"]["confidence.json"]):
+            raise ValueError("The verified JapanFold output changed on disk. Resume to recover it.")
+        _write(confidence, scores)
+        record["confidence_sha256"] = _hash(scores)
     else:
         if not runtime()["gpu"]:
             raise RunIssue("gpu_unavailable", "New predictions require an attached NVIDIA GPU.",
@@ -299,9 +297,11 @@ def _prepare_structure(folder, scratch, job, names, index, settings, record, log
     candidate.write_bytes(data)
     identity = scratch / "chains.json"
     _worker(["--inspect", candidate, identity, *names, declared, *competition_args], log)
+    chains = _read(identity)
+    if engine == "japanfold" and chains != list("ABC"):
+        raise ValueError("JapanFold structure chain IDs do not match the declared A, B, C roles.")
     if not valid_bytes:
         _write(target, data)
-    chains = _read(identity)
     record.update(structure_sha256=_hash(data), observed_chains=chains, chain_validation=validation_key(chains, _hash(data)),
                   structure=str(target.relative_to(folder.parents[2])),
                   plddt_source=("user-declared model pLDDT, 0-100" if source else "native model confidence, 0-100"),
@@ -344,7 +344,7 @@ def _report(root, frame, settings):
     return comparison(ranking) if settings["example"] in {"b2ar-reference", "b2ar-six"} else None
 
 
-def _execute(root, settings, manifest, result, report_progress):
+def _execute(root, settings, manifest, result, report_progress, japanfold_api_key):
     jobs, totals = _plan(settings)
     engine = settings["engine"]
     manifest_path = root / "run_manifest.json"
@@ -377,17 +377,45 @@ def _execute(root, settings, manifest, result, report_progress):
                 source_root, jobs, settings["predictions_per_input"]
             )
             checkpoint("saved_predictions")
+        hosted_outputs = None
+        hosted_issue = None
+        if engine == "japanfold":
+            with log.open("a", encoding="utf-8") as stream:
+                probe = subprocess.run([sys.executable, "-c", "from pymol import cmd"],
+                                       stdout=stream, stderr=subprocess.STDOUT, env=_worker_environment())
+            if probe.returncode:
+                raise RunIssue("pymol_unavailable", "Headless PyMOL could not start.",
+                               "Restore the local PyMOL dependencies listed in run.log, then resume.", "blocked")
+            config = manifest["config"]
+            parallel, cap = japanfold.limits(config["japanfold_max_parallel_jobs"], config["japanfold_max_spend_usd"])
+
+            def hosted_progress(stage, active, state):
+                result["japanfold"] = state
+                manifest["japanfold"] = state
+                checkpoint(stage, active)
+
+            saved_quote = manifest.get("japanfold", {}).get("quote")
+            hosted_outputs, hosted_issue = japanfold_run.predict_all(
+                root / "japanfold", jobs, settings, manifest["run_id"], japanfold_api_key,
+                parallel, cap, saved_quote, hosted_progress
+            )
         chunks = []
         quant_revision = manifest["quantification_revision"]
         for job, names in jobs.items():
+            job_completed = 0
             for i in range(settings["predictions_per_input"]):
                 key = f"{job}/{i + 1}"
+                hosted = None if hosted_outputs is None else hosted_outputs.get(key)
+                if hosted_outputs is not None and hosted is None:
+                    continue
                 identity = _sample_inputs(job, names, settings, i)
+                if hosted is not None:
+                    identity["japanfold_job_id"] = hosted["job_id"]
                 if source_root is not None:
                     identity["source"] = manifest["source_structures"][job][i]
                 fingerprint = _hash(json.dumps([identity, manifest["inference_revision"]], sort_keys=True).encode())
                 sample = manifest["samples"].setdefault(key, {})
-                if (__version__ == "1.4.0" and manifest.get("previous_inference_revision") == _RELEASE_132_INFERENCE
+                if (__version__ in {"1.4.0", "1.5.0"} and manifest.get("previous_inference_revision") == _RELEASE_132_INFERENCE
                         and sample.get("identity") == identity):
                     previous = _hash(json.dumps([identity, _RELEASE_132_INFERENCE], sort_keys=True).encode())
                     if sample.get("fingerprint") == previous:
@@ -409,7 +437,7 @@ def _execute(root, settings, manifest, result, report_progress):
                                             "anchor": settings["receptor"]["anchor"]})
                         competition_args = ["--competition", competition]
                     structure = _prepare_structure(folder, Path(scratch), job, names, i, settings, sample, log,
-                                                   source_root=source_root, competition_args=competition_args)
+                                                   source_root=source_root, competition_args=competition_args, hosted=hosted)
                     if sample.get("structure_verified_at") != saved_at:
                         sample["structure_seconds"] = time.monotonic() - started
                     checkpoint("quantification", key)
@@ -425,22 +453,33 @@ def _execute(root, settings, manifest, result, report_progress):
                 result["completed_predictions"] += 1
                 result["completed_measurements"] += len(chunks[-1])
                 sample["complete"] = True
-                if i + 1 == settings["predictions_per_input"]:
+                job_completed += 1
+                if job_completed == settings["predictions_per_input"]:
                     result["completed_jobs"] += 1
                 checkpoint("measured", key)
+        if hosted_issue:
+            if chunks:
+                partial = root / "partial_measurements.csv"
+                _write(partial, pd.concat(chunks, ignore_index=True).to_csv(index=False).encode())
+                result["paths"][partial.name] = str(partial)
+            checkpoint("japanfold_incomplete")
+            raise hosted_issue
         frame = pd.concat(chunks, ignore_index=True)
     checkpoint("ranking")
     scientific = _report(root, frame, settings)
     if scientific is not None:
-        scientific["evidence"] = "published AlphaFold2 measurements" if engine == "reference" else "newly generated structures"
+        evidence = {"reference": "published AlphaFold2 measurements", "japanfold": settings["protocol"]["engine"]}
+        scientific["evidence"] = evidence.get(engine, "newly generated structures")
         result["comparison"] = scientific
     result["artifacts"] = {name: {"path": str(root / name), "sha256": _hash((root / name).read_bytes())}
                            for name in ("measurements.csv", "ranking.csv", "heatmap.png")}
+    if engine == "japanfold":
+        (root / "partial_measurements.csv").unlink(missing_ok=True)
     checkpoint("finished")
 
 
-def run(config, *, progress=None):
-    """Execute a run, or verify and resume it when the same directory already exists."""
+def run(config, *, progress=None, japanfold_api_key=None):
+    """Execute or resume a run. The optional JapanFold API key is used in memory."""
     root = Path(config.output_dir).expanduser().resolve()
     result = {"schema_version": 1, "run_id": None, "status": "failed", "selected_engine": config.engine,
               "stage": "configuration", "completed_jobs": 0, "completed_predictions": 0, "completed_measurements": 0,
@@ -501,20 +540,28 @@ def run(config, *, progress=None):
                                                 axial_ratio=receptor["axial_ratio"], rminor_angstrom=receptor["rminor_angstrom"])])
                 _write(root / "receptor.csv", normalized.to_csv(index=False).encode())
                 manifest["config"].update(receptor_csv="receptor.csv", receptor_name=None)
+        if settings["engine"] == "japanfold":
+            # Operational limits can be changed on an explicit resume without changing the scientific inputs.
+            _, cap = japanfold.limits(config.japanfold_max_parallel_jobs, config.japanfold_max_spend_usd)
+            manifest["config"].update(japanfold_max_parallel_jobs=config.japanfold_max_parallel_jobs,
+                                      japanfold_max_spend_usd=f"{cap // 1_000_000}.{cap % 1_000_000:06d}")
         if manifest.get("inference_revision") == _RELEASE_132_INFERENCE:
             manifest["previous_inference_revision"] = _RELEASE_132_INFERENCE
         # Keep validation/quantification edits independent of expensive inference.
-        manifest.update(inference_revision="b2ar-structure-v1/" + _revision("nanobody_models", "_esmfold2_port"),
+        inference_revision = "b2ar-structure-v1/" + _revision("nanobody_models", "_esmfold2_port")
+        if settings["engine"] == "japanfold":
+            inference_revision = "japanfold-structure-v1/" + _revision("japanfold")
+        manifest.update(inference_revision=inference_revision,
                         quantification_revision=_revision("pymol_quantify_peptide_binding", "nanobody_structure") + "/" + hardware["packages"].get("pymol-open-source", "unknown"),
                         scoring_revision=_revision("nanobody", "score_calculation", "utilities"))
         segment = {"start": _now(), "environment": hardware, "package_version": __version__}
         manifest["segments"].append(segment)
         result.update(run_id=manifest["run_id"], status="interrupted")
-        _execute(root, settings, manifest, result, progress)
+        _execute(root, settings, manifest, result, progress, japanfold_api_key)
         result.update(status="complete", failure_code=None, next_action=None)
     except KeyboardInterrupt:
         result.update(status="interrupted", failure_code="interrupted", error="Run interrupted.", next_action="Resume the same run directory.")
-    except RunIssue as exc:
+    except (RunIssue, japanfold.JapanFoldIssue) as exc:
         result.update(status=exc.status, failure_code=exc.code, error=str(exc), next_action=exc.action)
     except MemoryError as exc:
         result.update(status="failed", failure_code="insufficient_memory", error=str(exc),
@@ -541,7 +588,7 @@ def run(config, *, progress=None):
     return result
 
 
-def resume(run_dir, *, progress=None):
+def resume(run_dir, *, progress=None, japanfold_api_key=None, japanfold_max_parallel_jobs=None, japanfold_max_spend_usd=None):
     root = Path(run_dir).expanduser().resolve()
     try:
         config = _read(root / "run_manifest.json")["config"]
@@ -550,7 +597,11 @@ def resume(run_dir, *, progress=None):
             config["candidates_csv"] = str(root / "candidates.csv")
         if config.get("receptor_csv"):
             config["receptor_csv"] = str(root / "receptor.csv")
-        return run(RunConfig(**config), progress=progress)
+        if japanfold_max_parallel_jobs is not None:
+            config["japanfold_max_parallel_jobs"] = japanfold_max_parallel_jobs
+        if japanfold_max_spend_usd is not None:
+            config["japanfold_max_spend_usd"] = japanfold_max_spend_usd
+        return run(RunConfig(**config), progress=progress, japanfold_api_key=japanfold_api_key)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return {"schema_version": 1, "status": "failed", "failure_code": "invalid_manifest",
                 "error": str(exc), "next_action": "Choose the directory containing the original run_manifest.json."}

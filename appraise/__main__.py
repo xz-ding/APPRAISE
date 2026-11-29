@@ -6,7 +6,13 @@ import subprocess
 import sys
 from contextlib import redirect_stdout
 
+from .japanfold import JapanFoldIssue, MODEL_NAMES
 from .runner import RunConfig, preflight, resume, run
+
+
+def _japanfold_limits(parser, default_parallel=None):
+    parser.add_argument("--japanfold-max-parallel-jobs", type=int, default=default_parallel)
+    parser.add_argument("--japanfold-max-spend-usd", help="JapanFold spending cap for this run, in USD")
 
 
 def main(argv=None):
@@ -23,14 +29,18 @@ def main(argv=None):
         cmd.add_argument("--receptor-name", help="Select a row by name when the receptor CSV has several rows")
         cmd.add_argument("--preview", action="store_true", help="Validate settings and count jobs without starting a run")
         if name == "run":
-            cmd.add_argument("--engine", default="auto", choices=["auto", "colabfold", "esmfold2-fast"])
+            cmd.add_argument("--engine", default="auto", choices=["auto", "colabfold", "esmfold2-fast", "japanfold"])
             cmd.add_argument("--seed", default=0, type=int)
+            cmd.add_argument("--japanfold-model", choices=MODEL_NAMES, default="esmfold2-fast")
+            _japanfold_limits(cmd, default_parallel=1)
         else:
             cmd.add_argument("--structures", dest="structures_dir")
             cmd.add_argument("--confidence", choices=["plddt-100"], help="Declare model pLDDT in the B-factor field")
             cmd.add_argument("--model-source", help="Name the engine that produced the saved predictions")
             cmd.add_argument("--structure-chains", help="Ordered chain IDs for candidate 1, candidate 2 and receptor")
-    commands.add_parser("resume", help="Verify and resume a run").add_argument("--run-dir", required=True)
+    resume_command = commands.add_parser("resume", help="Verify and resume a run")
+    resume_command.add_argument("--run-dir", required=True)
+    _japanfold_limits(resume_command)
     args = vars(parser.parse_args(argv))
     command = args.pop("command")
     preview = args.pop("preview", False)
@@ -39,6 +49,9 @@ def main(argv=None):
     if preview:
         try:
             result = preflight(RunConfig(**args))
+        except JapanFoldIssue as exc:
+            print(json.dumps({"status": exc.status, "failure_code": exc.code, "error": str(exc), "next_action": exc.action}))
+            return 3 if exc.status == "blocked" else 1
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             print(json.dumps({"status": "failed", "failure_code": "configuration_error", "error": str(exc)}))
             return 1
@@ -46,14 +59,36 @@ def main(argv=None):
         return 0
 
     def progress(event):
-        if event["stage"] == "preflight":
+        stage = event["stage"]
+        if stage == "preflight":
             print(f"{event['selected_engine']} · {event['selection_reason']}", file=sys.stderr, flush=True)
+        hosted = event.get("japanfold")
+        if hosted and stage.startswith("japanfold_"):
+            quote = hosted["quote"]
+            if stage == "japanfold_preflight" and quote:
+                estimate = quote["estimated_total_usd"]
+                if estimate is not None:
+                    print(f"Estimated JapanFold charge USD {estimate:.6f} from recent provider usage. "
+                          "JapanFold bills actual processor time.", file=sys.stderr, flush=True)
+            print(f"JapanFold {hosted['ready']}/{hosted['predictions']} ready · "
+                  f"{hosted['running']} running · {hosted['queued']} queued · "
+                  f"{hosted['active']}/{hosted['parallel_limit']} outstanding · "
+                  f"USD {hosted['settled_micros'] / 1_000_000:.6f} settled + "
+                  f"{hosted['reserved_micros'] / 1_000_000:.6f} reserved "
+                  f"of {hosted['cap_micros'] / 1_000_000:.6f} cap",
+                  file=sys.stderr, flush=True)
+            if hosted["over_cap"] or hosted["over_reserve"]:
+                print("JapanFold reported a charge above the cap or reservation. Further submissions are blocked.",
+                      file=sys.stderr, flush=True)
         print(f"{event['stage']} {event.get('active_input') or ''} "
               f"{event['completed_predictions']}/{event['expected_predictions']} · {event['elapsed_seconds']:.0f}s",
               file=sys.stderr, flush=True)
     # Setup libraries can print diagnostics before returning a result.
     with redirect_stdout(sys.stderr):
-        result = resume(args["run_dir"], progress=progress) if command == "resume" else run(RunConfig(**args), progress=progress)
+        if command == "resume":
+            result = resume(args.pop("run_dir"), progress=progress, **args)
+        else:
+            result = run(RunConfig(**args), progress=progress)
     print(json.dumps(result, indent=2, allow_nan=False))
     return {"complete": 0, "failed": 1, "blocked": 3, "interrupted": 130}[result["status"]]
 
