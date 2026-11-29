@@ -152,7 +152,13 @@ def test_real_saved_models_from_sequence_inputs(tmp_path, single, split):
 
 def test_form_defaults_preview_invalidates_and_recommends_for_larger_inputs(monkeypatch, capsys):
     form = colab_ui.RankingForm()
-    assert form.advanced.selected_index is None and not form.multichain.value and form.launch.disabled
+    toggle, body = form.advanced.children
+    assert not toggle.value and body.layout.display == "none"
+    assert not form.multichain.value and form.launch.disabled
+    toggle.value = True
+    assert body.layout.display == "" and form.multichain in body.children
+    toggle.value = False
+    assert body.layout.display == "none"
     form.receptor.value = "ACDE"
     form.binders.value = "\n".join(f">Binder{i}\nMKA" for i in range(11))
 
@@ -168,3 +174,37 @@ def test_form_defaults_preview_invalidates_and_recommends_for_larger_inputs(monk
     assert form.launch.disabled and form.plan is None
     form.preview()
     assert form.plan["engine"] == "colabfold"
+
+
+def test_widget_uploads_feed_the_same_validated_sequences():
+    text = b"name,sequence\n01,ACDE\nBinder-2,MMN\n"
+    upload = {"content": memoryview(text)}
+    for value in ({"binders.csv": upload}, (upload,)):
+        parsed = sequences_from_text(colab_ui._upload_text(value))
+        assert parsed == {"01": "ACDE", "Binder-2": "MMN"}
+    form = colab_ui.RankingForm()
+    import ipywidgets
+
+    if ipywidgets.__version__.startswith("7."):
+        form.binder_file.set_state(
+            {
+                "metadata": [{"name": "binders.csv", "type": "text/csv", "size": len(text)}],
+                "data": [memoryview(text)],
+                "_counter": 1,
+            }
+        )
+    else:
+        from datetime import datetime, timezone
+
+        form.binder_file.value = (
+            dict(
+                name="binders.csv",
+                type="text/csv",
+                size=len(text),
+                content=memoryview(text),
+                last_modified=datetime.now(timezone.utc),
+            ),
+        )
+    form.receptor.value = "MKLG"
+    _, binders = form.inputs()
+    assert binders == {"01": "ACDE", "Binder-2": "MMN"}

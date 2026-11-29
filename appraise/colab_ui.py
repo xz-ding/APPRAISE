@@ -22,6 +22,18 @@ def _widgets():
     return widgets
 
 
+def _disclosure(label, children):
+    """Colab supports the checkbox and box widgets across its hosted frontends."""
+    w = _widgets()
+    toggle = w.Checkbox(description=label, value=False, indent=False, layout=w.Layout(width="98%"))
+    body = w.VBox(children)
+    body.layout.display = "none"
+    toggle.observe(
+        lambda change: setattr(body.layout, "display", "" if change["new"] else "none"), names="value"
+    )
+    return w.VBox([toggle, body])
+
+
 def _upload_text(upload):
     items = list(upload.values()) if isinstance(upload, dict) else list(upload)
     return bytes(items[0]["content"]).decode("utf-8-sig") if items else ""
@@ -210,23 +222,18 @@ def _results(folder, binders):
             print(f"Showing {min(50, len(selected))} of {len(selected)} chain rows.")
 
     lookup.observe(filter_rows, names="value")
-    extras = w.Accordion(
-        children=[
-            w.VBox(
-                [
-                    lookup,
-                    out,
-                    download("competition_results.csv", "All chain results CSV"),
-                    download("chain_interfaces.csv", "Individual chain interfaces CSV"),
-                    download("confidence_summary.csv", "Binder confidence statistics CSV"),
-                    download("model_confidence_summary.csv", "Whole-complex statistics CSV"),
-                    download("measurements.csv", "All APPRAISE measurements CSV"),
-                ]
-            )
+    extras = _disclosure(
+        "Detailed competition results and downloads",
+        [
+            lookup,
+            out,
+            download("competition_results.csv", "All chain results CSV"),
+            download("chain_interfaces.csv", "Individual chain interfaces CSV"),
+            download("confidence_summary.csv", "Binder confidence statistics CSV"),
+            download("model_confidence_summary.csv", "Whole-complex statistics CSV"),
+            download("measurements.csv", "All APPRAISE measurements CSV"),
         ],
-        selected_index=None,
     )
-    extras.set_title(0, "Detailed competition results and downloads")
     display(extras)
     filter_rows()
 
@@ -327,26 +334,21 @@ class RankingForm:
         self.plan = None
         self.preview_button.on_click(self.preview)
         self.launch.on_click(self.run)
-        self.advanced = w.Accordion(
-            children=[
-                w.VBox(
-                    [
-                        self.multichain,
-                        self.scoring,
-                        self.geometry,
-                        self.repeats,
-                        self.seed,
-                        self.engine,
-                        self.checkpoint,
-                        self.imported,
-                        self.import_fields,
-                        self.saved,
-                    ]
-                )
+        self.advanced = _disclosure(
+            "Advanced settings and saved projects",
+            [
+                self.multichain,
+                self.scoring,
+                self.geometry,
+                self.repeats,
+                self.seed,
+                self.engine,
+                self.checkpoint,
+                self.imported,
+                self.import_fields,
+                self.saved,
             ],
-            selected_index=None,
         )
-        self.advanced.set_title(0, "Advanced settings and saved projects")
         controls = [
             self.receptor,
             self.binders,
