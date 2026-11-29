@@ -1,5 +1,11 @@
 # APPRAISE release and validation record
 
+## Direct JapanFold support in APPRAISE 1.5.0
+
+The shared runner and public notebook support JapanFold ESMFold2-Fast and Standard with an explicit run cap and parallel job limit. APPRAISE reserves against the provider's documented runtime, reconciles settled charges, and resumes using saved submission and job IDs. Verified results proceed to local APPRAISE scoring. [Implementation PR](https://github.com/xz-ding/APPRAISE/pull/8) · [JapanFold setup and billing](nanobody-runner.md#fold-on-japanfold)
+
+The implementation read the live catalog and the response for an existing authorized job. A CPU Colab preview displayed the estimate, reservation, and zero spending cap. The tests used simulated job submissions and real local PyMOL scoring. An archived Fast prediction verified the native structure and confidence format. These checks added $0 in JapanFold charges. [Hosted tests](https://github.com/xz-ding/APPRAISE/actions/runs/46276112081) · [Publication workflow](https://github.com/xz-ding/APPRAISE/actions/runs/46276478383)
+
 ## APPRAISE 1.4.0 execution plan audit
 
 The November 28 audit checked the unchanged [execution plan](../AGENT_EXECUTION_PLAN.md) against canonical `main`, the release tag, both PyPI files, and the Colab results. APPRAISE 1.4.0 closes the custom-input gap in the earlier release. [Package PR](https://github.com/xz-ding/APPRAISE/pull/5) · [Colab activation PR](https://github.com/xz-ding/APPRAISE/pull/6) · [GitHub release](https://github.com/xz-ding/APPRAISE/releases/tag/v1.4.0) · [PyPI](https://pypi.org/project/appraise/1.4.0/)
