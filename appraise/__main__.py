@@ -30,7 +30,7 @@ def main(argv=None):
         cmd.add_argument("--preview", action="store_true", help="Validate settings and count jobs without starting a run")
         if name == "run":
             cmd.add_argument("--engine", default="auto", choices=["auto", "colabfold", "esmfold2-fast", "japanfold"])
-            cmd.add_argument("--seed", default=0, type=int)
+            cmd.add_argument("--seed", type=int, help="Starting seed for fresh predictions (default: 42)")
             cmd.add_argument("--japanfold-model", choices=MODEL_NAMES, default="esmfold2-fast")
             _japanfold_limits(cmd, default_parallel=1)
         else:

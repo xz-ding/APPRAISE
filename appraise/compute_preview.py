@@ -24,14 +24,15 @@ def estimates(
     hosted_model="esmfold2-fast",
     quote_client=None,
     quote_hosted=True,
+    self_pairs=False,
 ):
     lengths = sorted((len(sequence.replace(":", "")) for sequence in binders.values()), reverse=True)
     n = len(lengths)
     if not n or not 1 <= repeats <= 5:
         raise ValueError("Supply at least one binder and one to five predictions per chain order.")
-    jobs = n * (n - 1) if n > 1 else 1
+    jobs = n * n if self_pairs else max(1, n * (n - 1))
     count = jobs * repeats
-    maximum = len(receptor.replace(":", "")) + sum(lengths[:2])
+    maximum = len(receptor.replace(":", "")) + (2 * lengths[0] if self_pairs else sum(lengths[:2]))
     allowed, micros = japanfold.limits(parallel, cap)
     quote = None
     problem = None
@@ -73,7 +74,7 @@ def estimates(
         binders=n,
         jobs=jobs,
         predictions=count,
-        measurements=count * min(2, n),
+        measurements=count * (2 if self_pairs else min(2, n)),
         comparisons=n * (n - 1) // 2,
         max_residues=maximum,
         gpus=gpus,

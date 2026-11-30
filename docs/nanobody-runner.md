@@ -1,6 +1,6 @@
 # Run the β₂AR nanobody example
 
-Open the archived example notebook and choose **Runtime → Run all**. Its default reads ten archived AlphaFold2-multimer structures, checks their three chain sequences, measures the two candidates in each structure and displays a rank table and heatmap. Nb6B9 ranks first and Nb80 second. The download buttons and the printed output directory provide the results. [Open the archived example](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/c2811bfc35f00fb7995e6a9db73c33c23afebdb6/notebooks/Colab_APPRAISE.ipynb) · [Rank your own binders](binder-ranking.md)
+Open Colab-APPRAISE, run **Start APPRAISE**, and choose **Load an example** beneath the uploads. Select **2 nanobodies · starter** or **6 nanobodies · paper benchmark**. Leave **Published data (CPU)** selected and click **Preview run**, then **Rank binders**. The starter measures ten archived AlphaFold2-multimer structures and ranks Nb6B9 first and Nb80 second. The six-binder option scores 360 archived binder measurements from 180 models. Both examples display their sequences and settings and run without a folding charge. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [Rank your own binders](binder-ranking.md) · [Archived example notebook](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/c2811bfc35f00fb7995e6a9db73c33c23afebdb6/notebooks/Colab_APPRAISE.ipynb)
 
 ## Use the same workflow locally
 
@@ -63,7 +63,7 @@ The shared runner accepts custom sequences. In Colab, start with the [binder ran
 |---|---|
 | `receptor_name` | A short label used in the job name. Spaces become hyphens. |
 | `receptor_seq` | The exact modeled construct. Separate physical chains with a colon for a multichain receptor. |
-| `scoring_mode` | Use `soluble` for sequence-only scoring, `contacts` for contacts and clashes, or `membrane` for supplied geometry. |
+| `scoring_mode` | Use `soluble` for sequence-only scoring, `contacts` for Scoring v1.0, `angle` for Scoring v1.1 (supply an anchor), or `membrane` for Scoring v1.2 (supply an anchor and dimensions). |
 | `anchor_site` | The biologically justified N terminus, C terminus, or a numbered residue in this construct. Enter `N-term`, `C-term`, or the sequence position. Saved models using a numbered anchor must use that sequence numbering. |
 | `dmax_angstrom` | The maximum dimension of the modeled receptor, in ångströms. |
 | `axial_ratio` | The ratio of the major and minor axes of the fitted receptor ellipsoid. |
@@ -170,7 +170,7 @@ APPRAISE can send protein-only single-binder assessments and pairwise competitio
 
 ### Run in Colab
 
-1. Add your key as `JAPANFOLD_API_KEY` in **Colab Secrets** and grant the notebook access to that secret.
+1. Add your key as `JAPANFOLD_API_KEY` in **Colab Secrets** and grant the notebook access to that secret. The **How to set up a JapanFold API key** control under **JapanFold (paid)** opens step-by-step instructions. [Written instructions](binder-ranking.md#preview-compute)
 2. Paste or upload your receptor and binders, select **JapanFold (paid)**, and enter the parallel job limit and USD cap. The cap starts at zero. The ESMFold2-Fast checkpoint is preselected. To change it, open Advanced.
 3. Click **Preview run** to inspect the estimated JapanFold charge and time, then **Rank binders**. APPRAISE monitors the predictions and displays the rankings and confidence automatically.
 

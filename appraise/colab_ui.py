@@ -14,6 +14,11 @@ from .competition_inputs import receptor as read_receptor
 from .compute_preview import duration, estimates
 from .nanobody import panel
 from .panel_inputs import chain_ids, sequences_from_text
+from .runner import DEFAULT_STARTING_SEED, RunConfig, preflight
+
+
+COLAB_PROJECTS = Path("/content/APPRAISE")
+FOLDING_PROVIDERS = (("Colab GPU", "colab"), ("JapanFold (paid)", "japanfold"))
 
 
 def _widgets():
@@ -262,16 +267,39 @@ class RankingForm:
         self.binder_file = w.FileUpload(
             accept=".fa,.faa,.fasta,.txt,.csv", description="Upload binders", layout=w.Layout(width="175px")
         )
-        self.provider = w.ToggleButtons(options=[("Colab GPU", "colab"), ("JapanFold (paid)", "japanfold")])
+        self.example = choice(
+            description="Load an example",
+            options=[("My own sequences", ""), ("2 nanobodies · starter", "b2ar-saved"),
+                     ("6 nanobodies · paper benchmark", "b2ar-reference")],
+        )
+        self._published = None
+        self._own_inputs = {}
+        self._loading_example = False
+        self.provider = w.ToggleButtons(options=FOLDING_PROVIDERS)
         self.parallel = w.BoundedIntText(
             value=2, min=1, max=10000, description="Parallel jobs", style={"description_width": "initial"}
         )
         self.cap = text(value="0", description="JapanFold cap (USD)")
+        self.key_help = _disclosure("How to set up a JapanFold API key", [w.HTML(
+            '<ol><li>Open the <a href="https://japanfold.aiand.com/account/token" target="_blank" '
+            'rel="noopener noreferrer">JapanFold account page</a>. Enter your email and the six-digit code '
+            'JapanFold sends you. Your first sign-in creates your account.</li>'
+            '<li>Copy the API key JapanFold shows once. If you already have an account, you can create '
+            'a new key on the same page and name it <b>APPRAISE Colab</b>.</li>'
+            '<li>In this Colab notebook, open <b>Secrets</b> (the key icon on the left) and click '
+            '<b>Add new secret</b>. Enter <code>JAPANFOLD_API_KEY</code> as the <b>Name</b> and paste '
+            'the key into <b>Value</b>.</li>'
+            '<li>Switch on <b>Notebook access</b> for that secret. Back in the form, set your parallel '
+            'job limit and spending cap, then click <b>Preview run</b>.</li></ol>'
+            '<a href="https://japanfold.aiand.com/docs/authentication/" target="_blank" '
+            'rel="noopener noreferrer">JapanFold authentication guide</a>'
+        )])
         self.hosted = w.VBox(
             [
                 w.HTML(
                     "JapanFold bills processor time. Enable <code>JAPANFOLD_API_KEY</code> in Colab Secrets."
                 ),
+                self.key_help,
                 self.parallel,
                 self.cap,
             ]
@@ -281,9 +309,10 @@ class RankingForm:
         )
         self.scoring = choice(
             options=[
-                ("Sequence only · fitted receptor size", "soluble"),
-                ("Contacts and clashes only", "contacts"),
-                ("Membrane anchor and measured geometry", "membrane"),
+                ("Sequence only · energetic score + pocket depth (fitted receptor size)", "soluble"),
+                ("Scoring v1.0 · energetic score (contacts and clashes)", "contacts"),
+                ("Scoring v1.1 · energetic score + binding angle", "angle"),
+                ("Scoring v1.2 · energetic score + binding angle + pocket depth", "membrane"),
             ],
             description="Receptor scoring",
         )
@@ -291,7 +320,8 @@ class RankingForm:
         self.dmax = text(description="Maximum dimension (Å)")
         self.axial = text(description="Axial ratio")
         self.radius = text(description="Minor radius (Å)")
-        self.geometry = w.VBox([self.anchor, self.dmax, self.axial, self.radius])
+        self.dimensions = w.VBox([self.dmax, self.axial, self.radius])
+        self.geometry = w.VBox([self.anchor, self.dimensions])
         self.engine = choice(
             options=[
                 ("Recommended for panel size", "auto"),
@@ -308,7 +338,8 @@ class RankingForm:
             value=5, min=1, max=5, description="Predictions per order", style={"description_width": "initial"}
         )
         self.seed = w.BoundedIntText(
-            value=0, min=0, max=2**31 - 5, description="Starting seed", style={"description_width": "initial"}
+            value=DEFAULT_STARTING_SEED, min=0, max=2**31 - 5, description="Starting seed",
+            style={"description_width": "initial"}
         )
         self.imported = w.Checkbox(value=False, description="Score existing structure files on CPU")
         self.structures = text(description="Structure folder")
@@ -377,15 +408,56 @@ class RankingForm:
         ]
         for widget in controls:
             widget.observe(self.invalidate, names="value")
+        self.example.observe(self._load_example, names="value")
         self.invalidate()
 
+    def _load_example(self, change):
+        fields = ("receptor", "binders", "scoring", "anchor", "dmax", "axial", "radius", "multichain",
+                  "repeats", "seed", "engine", "checkpoint", "saved", "imported", "provider")
+        self._loading_example = True
+        try:
+            if not change["old"]:
+                self._own_inputs = {name: getattr(self, name).value for name in fields}
+            if not change["new"]:
+                self._published = None
+                self.provider.options = FOLDING_PROVIDERS
+                for name, value in self._own_inputs.items():
+                    getattr(self, name).value = value
+                self._own_inputs.clear()
+                return
+            self._published = preflight(RunConfig(example=change["new"]))
+            settings = self._published["settings"]
+            receptor = settings["receptor"]
+            self.receptor.value = f">{receptor['name']}\n{receptor['sequence']}"
+            self.binders.value = "\n".join(f">{name}\n{seq}" for name, seq in settings["sequences"].items())
+            self.multichain.value = self.imported.value = False
+            self.saved.value = ""
+            self.scoring.value = "membrane"
+            self.anchor.value = str(receptor["anchor"])
+            self.dmax.value = str(receptor["dmax_angstrom"])
+            self.axial.value = str(receptor["axial_ratio"])
+            self.radius.value = str(receptor["rminor_angstrom"])
+            self.repeats.value = settings["predictions_per_input"]
+            self.seed.value = DEFAULT_STARTING_SEED
+            self.engine.value, self.checkpoint.value = "auto", "esmfold2-fast"
+            self.provider.options = (("Published data (CPU)", "published"), *FOLDING_PROVIDERS)
+            self.provider.value = "published"
+        finally:
+            self._loading_example = False
+            self.invalidate()
+
     def invalidate(self, change=None):
+        if self._loading_example:
+            return
         self.plan = None
         self.launch.disabled = True
         self.hosted.layout.display = (
             "" if self.provider.value == "japanfold" and not self.imported.value else "none"
         )
-        self.geometry.layout.display = "" if self.scoring.value == "membrane" else "none"
+        self.geometry.layout.display = "" if self.scoring.value in {"angle", "membrane"} else "none"
+        self.dimensions.layout.display = "" if self.scoring.value == "membrane" else "none"
+        self.seed.layout.display = "none" if self.provider.value == "published" or self.imported.value else ""
+        self.receptor_file.layout.display = self.binder_file.layout.display = "none" if self._published else ""
         self.import_fields.layout.display = "" if self.imported.value else "none"
         self.storage.layout.display = "none"
         self.preview_output.clear_output()
@@ -403,6 +475,7 @@ class RankingForm:
                     w.HTML("<b>Binders</b> · one named entry per candidate"),
                     self.binders,
                     self.binder_file,
+                    self.example,
                     w.HTML(
                         '<h3>2. Review compute and rank</h3>For longer runs, we recommend JapanFold or a <a href="https://colab.research.google.com/signup" target="_blank">paid Colab plan</a> for stability.'
                     ),
@@ -420,8 +493,13 @@ class RankingForm:
         )
 
     def inputs(self):
+        receptor, binders, _ = self._inputs_and_geometry()
+        return receptor, binders
+
+    def _inputs_and_geometry(self):
         def read(field, upload, receptor=False):
-            uploaded = _upload_text(upload.value)
+            # The original upload widgets retain the user's files while an example is open.
+            uploaded = "" if self._published else _upload_text(upload.value)
             if uploaded and field.value.strip():
                 raise ValueError(
                     "Use either upload or paste for each input. Clear the other input before preview."
@@ -433,9 +511,10 @@ class RankingForm:
         binders = read(self.binders, self.binder_file)
         name, seq = next(iter(read(self.receptor, self.receptor_file, True).items()))
         receptor = dict(receptor_name=name, receptor_seq=seq, scoring_mode=self.scoring.value)
+        if self.scoring.value in {"angle", "membrane"}:
+            receptor["anchor_site"] = self.anchor.value
         if self.scoring.value == "membrane":
             receptor.update(
-                anchor_site=self.anchor.value,
                 dmax_angstrom=self.dmax.value,
                 axial_ratio=self.axial.value,
                 rminor_angstrom=self.radius.value,
@@ -443,10 +522,10 @@ class RankingForm:
         with tempfile.TemporaryDirectory() as tmp:
             test = Path(tmp) / "receptor.csv"
             _write_csv(test, [receptor])
-            read_receptor(test, None, panel()["receptor"])
+            geometry = read_receptor(test, None, panel()["receptor"])
         sizes = sorted([len(s.split(":")) for s in binders.values()], reverse=True)
         chain_ids(sum(sizes[:2]) + len(seq.split(":")))
-        return receptor, binders
+        return receptor, binders, geometry
 
     def preview(self, _=None):
         from IPython.display import display
@@ -480,8 +559,46 @@ class RankingForm:
                         )
                     self.launch.disabled = False
                     return
-                receptor, binders = self.inputs()
+                receptor, binders, geometry = self._inputs_and_geometry()
                 n = len(binders)
+                published = self._published
+                settings = published["settings"] if published else None
+                matches = False
+                if settings:
+                    original = settings["receptor"]
+                    matches = (
+                        geometry == original
+                        and list(binders.items()) == list(settings["sequences"].items())
+                        and self.repeats.value == settings["predictions_per_input"]
+                    )
+                    if (
+                        geometry["sequence"] != original["sequence"]
+                        and self.scoring.value == "membrane"
+                        and all(geometry[k] == original[k] for k in ("anchor", "dmax_angstrom", "axial_ratio", "rminor_angstrom"))
+                    ):
+                        raise ValueError("The loaded membrane dimensions belong to the example receptor. "
+                                         "Choose sequence-only scoring or enter geometry for your receptor in Advanced.")
+                if self.provider.value == "published" and not self.imported.value:
+                    if not matches:
+                        raise ValueError("Published data use the original sequences, Scoring v1.2 geometry and five "
+                                         "predictions per order. Choose Colab GPU or JapanFold to fold your edited inputs.")
+                    engine = settings["engine"]
+                    if engine == "saved":
+                        print(f"APPRAISE will measure {published['expected_predictions']} published AlphaFold2-multimer "
+                              f"structures in {published['expected_jobs']} chain orders, then rank the two binders.")
+                    else:
+                        print(f"APPRAISE will rank the six binders from {published['expected_measurements']} published "
+                              f"measurements of {published['expected_predictions']} models in {published['expected_jobs']} "
+                              "chain orders, including six self-comparisons.")
+                    print("Scoring v1.2 · published membrane anchor and pocket geometry. Runs on a standard CPU. "
+                          "New folding jobs: 0. JapanFold charge: USD 0.")
+                    self.plan = dict(receptor=receptor, binders=binders, engine=engine, example=self.example.value)
+                    self.storage.layout.display = ""
+                    self.launch.disabled = False
+                    return
+                example = "custom"
+                if matches and not self.imported.value:
+                    example = "b2ar-six" if settings["self_pairs"] else "b2ar-two"
                 local = (
                     self.engine.value
                     if self.engine.value != "auto"
@@ -510,6 +627,7 @@ class RankingForm:
                     cap=self.cap.value if engine == "japanfold" else "0",
                     hosted_model=self.checkpoint.value,
                     quote_hosted=engine != "structures",
+                    self_pairs=example == "b2ar-six",
                 )
                 print(
                     f"{n} binder(s) · {plan['comparisons']} distinct comparisons · {plan['jobs']} chain orders · {plan['predictions']:,} models · up to {plan['max_residues']} residues per complex."
@@ -518,19 +636,23 @@ class RankingForm:
                     print(
                         "Single-binder assessment. A second binder is needed for an opponent, winner, or relative rank."
                     )
+                if example == "b2ar-six":
+                    print("The paper benchmark also includes six self-comparisons.")
                 if n > 10:
                     print(
                         "Strongly recommended for speed: JapanFold ESMFold2-Fast with parallel jobs. ESMFold2-Fast is experimental for ranking accuracy."
                     )
                 print(
                     {
-                        "soluble": "Receptor size is fitted from each modeled receptor. The membrane-angle penalty is off.",
-                        "contacts": "Scoring uses contacts and clashes only.",
-                        "membrane": "Scoring uses your membrane anchor and measured geometry.",
+                        "soluble": "The sequence-only score uses energetic contacts and pocket depth with a fitted receptor size.",
+                        "contacts": "Scoring v1.0 (ΔB₀) uses energetic contacts and clashes.",
+                        "angle": "Scoring v1.1 (ΔB₁) adds the binding angle relative to the membrane anchor.",
+                        "membrane": "Scoring v1.2 (ΔB₂) uses energetic contacts, binding angle and pocket depth.",
                     }[self.scoring.value]
                 )
                 can_launch = True
                 if engine != "structures":
+                    print(f"Starting seed {self.seed.value}.")
                     print(f"Paid Colab estimates · {local} · Google bills compute units")
                     display(
                         pd.DataFrame(
@@ -579,7 +701,7 @@ class RankingForm:
                     print(
                         "This run may outlast a session. We recommend saving a resumable project in Google Drive."
                     )
-                self.plan = dict(receptor=receptor, binders=binders, engine=engine)
+                self.plan = dict(receptor=receptor, binders=binders, engine=engine, example=example)
                 self.launch.disabled = not can_launch
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 print(str(exc))
@@ -598,24 +720,28 @@ class RankingForm:
                 folder = plan["resume"]
                 args = ["resume", "--run-dir", str(folder)]
             else:
-                base = Path("/content/APPRAISE")
+                base = COLAB_PROJECTS
                 if self.disk.value:
                     from google.colab import drive
 
                     drive.mount("/content/drive")
                     base = Path("/content/drive/MyDrive/APPRAISE")
                 binders, receptor = plan["binders"], plan["receptor"]
+                example = plan.get("example", "custom")
+                archived = engine in {"saved", "reference"}
                 signature = [
                     receptor,
                     list(binders.items()),
                     engine,
                     self.repeats.value,
-                    self.seed.value,
+                    0 if archived or engine == "structures" else self.seed.value,
                     self.checkpoint.value if engine == "japanfold" else "",
                     [self.structures.value, self.producer.value, self.chain_order.value]
                     if engine == "structures"
                     else [],
                 ]
+                if example != "custom":
+                    signature.append(example)
                 digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:16]
                 project = base / f"{receptor['receptor_name']}-{digest}"
                 project.mkdir(parents=True, exist_ok=True)
@@ -623,24 +749,19 @@ class RankingForm:
                 if (folder / "run_manifest.json").is_file():
                     args = ["resume", "--run-dir", str(folder)]
                 else:
-                    _write_csv(project / "receptor.csv", [receptor])
-                    _write_csv(
-                        project / "binders.csv",
-                        [dict(peptide_name=k, peptide_seq=v) for k, v in binders.items()],
-                    )
                     args = [
-                        "score" if engine == "structures" else "run",
-                        "--example",
-                        "custom",
-                        "--receptor-csv",
-                        str(project / "receptor.csv"),
-                        "--candidates-csv",
-                        str(project / "binders.csv"),
+                        "score" if archived or engine == "structures" else "run",
+                        "--example", example,
                         "--output",
                         str(folder),
                         "--predictions-per-input",
                         str(self.repeats.value),
                     ]
+                    if example == "custom":
+                        _write_csv(project / "receptor.csv", [receptor])
+                        _write_csv(project / "binders.csv", [dict(peptide_name=k, peptide_seq=v) for k, v in binders.items()])
+                        args += ["--receptor-csv", str(project / "receptor.csv"),
+                                 "--candidates-csv", str(project / "binders.csv")]
                     if engine == "structures":
                         args += [
                             "--structures",
@@ -652,7 +773,7 @@ class RankingForm:
                         ]
                         if self.chain_order.value.strip():
                             args += ["--structure-chains", self.chain_order.value.strip()]
-                    else:
+                    elif not archived:
                         args += ["--engine", engine, "--seed", str(self.seed.value)]
                         if engine == "japanfold":
                             args += ["--japanfold-model", self.checkpoint.value]
@@ -666,9 +787,17 @@ class RankingForm:
             self.status.value = (
                 f"Preparing the scoring environment. Project <code>{escape(str(folder))}</code>"
             )
-            python = prepare(engine, Path("/content/APPRAISE/setup"))
+            python = prepare(engine, COLAB_PROJECTS / "setup")
             result = run_command(python, args, key, lambda msg: setattr(self.status, "value", escape(msg)))
-            self.status.value = f"Complete · {result['completed_predictions']} models · {result['completed_measurements']} measurements. Project <code>{escape(str(folder))}</code>"
+            models = result["completed_predictions"]
+            measurements = result["completed_measurements"]
+            if engine == "reference":
+                summary = f"{models} archived models · {measurements} published measurements"
+            elif engine == "saved":
+                summary = f"{models} published structures · {measurements} measurements"
+            else:
+                summary = f"{models} models · {measurements} measurements"
+            self.status.value = f"Complete · {summary}. Project <code>{escape(str(folder))}</code>"
             if "japanfold" in result:
                 self.status.value += (
                     f" · JapanFold charged USD {result['japanfold']['settled_micros'] / 1e6:.6f}."
