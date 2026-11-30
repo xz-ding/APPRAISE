@@ -1,5 +1,15 @@
 # APPRAISE release and validation record
 
+## Custom binder ranking in APPRAISE 1.6
+
+The root notebook opens on an empty receptor and binder panel. Preview shows workload, GPU and provider estimates, and offers Drive checkpoints. Ranking displays comparison coverage, the signed score matrix, and a selectable follow-up CSV. Each competitive structure has a row for every physical chain, with native confidence values and counts for each summary. Detailed controls are available under Advanced. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [Binder ranking guide](binder-ranking.md)
+
+On November 29, 2026, the public 1.6.1 notebook accepted a pasted receptor FASTA and binder CSV for the two published β₂AR nanobodies. This test used the default sequence-only scoring, two parallel JapanFold ESMFold2-Fast jobs and five predictions per chain order. In 222.464 seconds, APPRAISE generated 10 models, 20 measurements and a ranking with complete comparison coverage. Nb6B9 ranked first (mean ΔB +32.94) and Nb80 second (−32.94). JapanFold estimated USD 0.019000 and charged **USD 0.012582** across ten closed receipts against a **USD 0.25 cap**. Reopening the project preserved all ten receipts and the ranking. The shortlist export contained Nb6B9 and its original 120-residue sequence. [Tested public notebook](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/2b6888a520a912bcbe356dd65e6316fea482e140/Colab_APPRAISE.ipynb) · [Ranking CSV](results/colab-custom-b2ar-two-ranking.csv) · [Run record](implementation-state.json)
+
+All ten models reported whole-complex confidence, with mean pLDDT 81.852, pTM 0.647 and ipTM 0.389. Mean binder-to-receptor pair ipTM was 0.415 for winners and 0.119 for losers. JapanFold supplied native chain pTM and directed pair ipTM for these models. Chain-to-rest ipTM was unavailable for all ten. The detailed results contained 30 physical chain rows. This sequence-only interface check and the paper’s six-nanobody benchmark use different scoring configurations. [Per-chain CSV](results/colab-custom-b2ar-two-chain-results.csv) · [Winner and loser confidence](results/colab-custom-b2ar-two-outcome-confidence.csv) · [Six-nanobody benchmark](#japanfold-benchmark-and-ranking)
+
+APPRAISE 1.6.2 keeps completed results visible, reports live provider progress and refreshes JapanFold pricing during runs longer than an hour. In the same Colab session, the released 1.6.2 worker reopened all ten completed models with the API key withheld. The receipt set was identical and the additional charge was USD 0. Regression tests also exercised a multi-hour panel and a price increase that prevented further submissions under the original cap. [Package changes](https://github.com/xz-ding/APPRAISE/pull/18) · [PyPI](https://pypi.org/project/appraise/1.6.2/)
+
 ## Direct JapanFold support in APPRAISE 1.5.0
 
 The shared runner and public notebook support JapanFold ESMFold2-Fast and Standard with an explicit run cap and parallel job limit. APPRAISE reserves against the provider's documented runtime, reconciles settled charges, and resumes using saved submission and job IDs. Verified results proceed to local APPRAISE scoring. [Implementation PR](https://github.com/xz-ding/APPRAISE/pull/8) · [JapanFold setup and billing](nanobody-runner.md#fold-on-japanfold)
@@ -33,7 +43,7 @@ The audit and release used free resources. Total tracked spending was **$0.19486
 
 The November 25 owner-supplied plan is recorded byte for byte in `AGENT_EXECUTION_PLAN.md`. Its SHA-256 is `3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2`. Work started from `8898c203d35b51d64b4766342ed9a9a32630cc13` on canonical `main`. The package and notebook merged in separate pull requests. [Package PR](https://github.com/xz-ding/APPRAISE/pull/1) · [Notebook PR](https://github.com/xz-ding/APPRAISE/pull/2) · [Machine-readable checkpoint](implementation-state.json)
 
-## What runs today
+## Capabilities verified for APPRAISE 1.3.2
 
 The notebook, noninteractive command and Python interface share the published β₂AR workflow. Each sample records the producer, input role and copy, observed chain IDs, structure and measurement hashes. Recovery tests cover interruptions, damaged files and changed chain metadata. The preview adapter requests one ESMFold2-Fast diffusion sample per seed and the fallback requests one AlphaFold2 checkpoint per prediction. The guided test case contains three protein chains and 554 residues. [Public notebook](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [Usage](nanobody-runner.md)
 

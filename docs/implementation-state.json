@@ -564,7 +564,7 @@
       "local_evidence": "data/japanfold-1771fadf/all-japanfold-rerun"
     }
   },
-  "default_selection": "The public notebook opens the saved-structure CPU example with optional Drive checkpoints. For the published beta2AR construct, auto selects AlphaFold2-multimer v2 with templates on a Colab Tesla T4 with at least 4096 MiB free. ESMFold2-Fast is experimental.",
+  "default_selection": "Custom receptor and binder sequences with sequence-only scoring. The Colab workflow recommends the validated AlphaFold2-multimer baseline for small panels and ESMFold2-Fast for speed above ten binders, especially on parallel JapanFold workers. ESMFold2-Fast remains experimental for ranking accuracy.",
   "publication": {
     "candidate_version": "1.3.2",
     "merged": true,
@@ -664,7 +664,7 @@
     "github_release": "https://github.com/xz-ding/APPRAISE/releases/tag/v1.3.2"
   },
   "next_action": {
-    "scientific_status": "Retain ESMFold2-Fast as experimental. Use the validated AlphaFold2-multimer fallback for the guided GPU case."
+    "scientific_status": "The six-nanobody qualification remains experimental. Continue to present the AlphaFold2-multimer baseline alongside the ESMFold2-Fast speed recommendation."
   },
   "public_colab": {
     "url": "https://colab.research.google.com/github/xz-ding/APPRAISE/blob/fdb8cd14dab4393cceb8588fc8ff3013ec8c51cd/notebooks/Colab_APPRAISE.ipynb",
@@ -1371,7 +1371,7 @@
       "skempi": "The eligibility and analysis protocol in section 7 is a follow-up beyond the first-release qualification."
     }
   },
-  "current_release": {
+  "previous_release_1_5_0": {
     "version": "1.5.0",
     "as_of": "2026-11-29",
     "status": "published_and_public_colab_verified",
@@ -1418,5 +1418,128 @@
       }
     },
     "scientific_qualification": "ESMFold2-Fast remains experimental under the six-nanobody criteria recorded in esmfold2.all_japanfold_benchmark."
+  },
+  "current_release": {
+    "version": "1.6.2",
+    "as_of": "2026-11-29",
+    "status": "published_and_verified_in_colab",
+    "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
+    "package_pr": "https://github.com/xz-ding/APPRAISE/pull/18",
+    "package_merge": "75e433f9b1bcc6b5b52cfc5c9703d02862c78a3e",
+    "implementation_prs": [
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "publication": {
+      "tag": "v1.6.2",
+      "pypi_url": "https://pypi.org/project/appraise/1.6.2/",
+      "workflow": "https://github.com/xz-ding/APPRAISE/actions/runs/46326742825",
+      "sha256": {
+        "appraise-1.6.2-py3-none-any.whl": "685e7a6d9d5f3453e6ce85bac2e622e5cc49e3776d33e37a6346be3c558426b0",
+        "appraise-1.6.2.tar.gz": "8e534ca41824e7782a9fc9cd43b28115a79284900e864fcc0534b37cfa31ba1b"
+      }
+    },
+    "root_notebook": "Colab_APPRAISE.ipynb",
+    "public_colab_custom_ranking": {
+      "date": "2026-11-29",
+      "appraise_version": "1.6.1",
+      "status": "complete",
+      "notebook_commit": "2b6888a520a912bcbe356dd65e6316fea482e140",
+      "notebook_blob": "7a8149c316000f3b1113965773712ef190137c4c",
+      "inputs": "pasted FASTA receptor and named CSV binders",
+      "scoring_mode": "soluble (sequence-only)",
+      "receptor": "b2AR",
+      "binder_names": [
+        "Nb6B9",
+        "Nb80"
+      ],
+      "engine": "JapanFold ESMFold2-Fast",
+      "ordered_inputs": 2,
+      "predictions_per_input": 5,
+      "residues_per_complex": 554,
+      "predictions": 10,
+      "measurements": 20,
+      "seconds": 222.464,
+      "physical_chain_rows": 30,
+      "distinct_opponents_per_binder": 1,
+      "biller": "JapanFold (ai&)",
+      "currency": "USD",
+      "estimated_usd": 0.019,
+      "estimate_wall_minutes": [
+        4,
+        8
+      ],
+      "cap_micros": 250000,
+      "settled_micros": 12582,
+      "reserved_micros": 0,
+      "parallel_limit": 2,
+      "closed_receipts": 10,
+      "closed_receipt_amounts_micros": [
+        1590,
+        867,
+        1880,
+        1012,
+        1737,
+        1013,
+        1012,
+        1446,
+        1013,
+        1012
+      ],
+      "aggregate_receipt_sha256": "4f6aeab7130f9c7aeccadb0992a26528c220ca5192a8461be0e2d1998c968ec1",
+      "ranking_csv": "docs/results/colab-custom-b2ar-two-ranking.csv",
+      "output_sha256": {
+        "ranking.csv": "e4a138d36f368969185e1bf3803ff9f9d0b4a01bad77095af142cd13a568c2d1",
+        "coverage.csv": "4a1a0058744437863e14a3b7e20559034581773989f67326688cca557c8da2a6",
+        "competition_results.csv": "2f06fbe3712db9e47dec7d17009699f5a723b32353431de164f867b40d5793fe",
+        "confidence_summary.csv": "7be33397dc00a79ddf0a29e91d549c664c2faf636d9ba2b01a8271bcb51be8ff",
+        "model_confidence_summary.csv": "9a21681afc13c923473ef921adc36ac5cbeeb8d303eed0051b62dda70b1d17df",
+        "chain_interfaces.csv": "c2f16baa63524cc8fea1b18008ca381ce200b013d150dc499b0b527f59d2fe13",
+        "score_matrix.csv": "f2136578ae5cdf0e8e2581e043ace991ed4e86b9fd4c0131f83474e7e3bbd8d9",
+        "heatmap.png": "13cadc6c8d33d8c0ef3a84830aca0b0895b3b6fe07867c9fe7019f80eb198a10"
+      },
+      "mean_complex_plddt": 81.85208566369563,
+      "mean_complex_ptm": 0.64703,
+      "mean_complex_iptm": 0.38869,
+      "mean_winning_binder_receptor_iptm": 0.41457,
+      "mean_losing_binder_receptor_iptm": 0.11902,
+      "chain_to_rest_iptm": {
+        "models_with_value": 0,
+        "eligible_models": 10
+      },
+      "shortlist_export": {
+        "name": "Nb6B9",
+        "residues": 120,
+        "rows": 1
+      },
+      "resume": {
+        "additional_charge_usd": 0,
+        "same_receipt_set": true,
+        "same_output_checksums": true
+      },
+      "cumulative_test_spend_usd": 0.219754,
+      "cumulative_japanfold_budget_usd": 10
+    },
+    "ui_and_monitoring_checks": {
+      "focused_local_tests": 74,
+      "passing_subtests": 8,
+      "simulated_multi_hour_rate_change": true,
+      "live_paste_workflow": true,
+      "file_upload_widget_payload_verified": true,
+      "native_file_picker_automated": false
+    },
+    "scientific_qualification": "The six-nanobody cohort and criterion are recorded under esmfold2.all_japanfold_benchmark. The speed recommendation does not change that result.",
+    "colab_replay": {
+      "appraise_version": "1.6.2",
+      "source": "public PyPI",
+      "predictions": 10,
+      "settled_micros": 12582,
+      "additional_micros": 0,
+      "same_receipt_set": true,
+      "worker_api_key_supplied": false
+    }
   }
 }
