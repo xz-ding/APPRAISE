@@ -74,8 +74,8 @@ def receptor(path, selected_name, known):
     sequence = protein_sequence(values["sequence"], name)
     geometry = ("anchor", "dmax_angstrom", "axial_ratio", "rminor_angstrom")
     mode = row.get("scoring_mode", "").lower()
-    if mode not in {"", "soluble", "membrane", "contacts"}:
-        raise ValueError("Choose soluble, contacts, or membrane receptor scoring.")
+    if mode not in {"", "soluble", "membrane", "contacts", "angle"}:
+        raise ValueError("Choose soluble, contacts, angle or membrane receptor scoring.")
     if mode in {"soluble", "contacts"} or (not mode and not any(values[key] for key in geometry) and sequence != known["sequence"]):
         if any(values[key] for key in geometry):
             raise ValueError("Use membrane scoring to supply an anchor and measured receptor dimensions.")
@@ -83,7 +83,9 @@ def receptor(path, selected_name, known):
                     dmax_angstrom=None, axial_ratio=None, rminor_angstrom=None)
     if not mode and sequence == known["sequence"] and not any(values[key] for key in geometry):
         return dict(known, name=name)
-    if not all(values[key] for key in geometry):
+    if mode == "angle" and not values["anchor"]:
+        raise ValueError("Supply the membrane anchor for Scoring v1.1.")
+    if mode != "angle" and not all(values[key] for key in geometry):
         raise ValueError("Supply anchor_site, dmax_angstrom, axial_ratio and rminor_angstrom for this exact receptor construct.")
     anchor = re.sub(r"[\s-]", "", values["anchor"]).lower()
     if anchor in {"n", "nterm", "nterminus"}:
@@ -94,6 +96,9 @@ def receptor(path, selected_name, known):
         anchor = int(anchor)
     else:
         raise ValueError("Choose N-term, C-term, or a residue number in the modeled receptor construct.")
+    if mode == "angle":
+        return dict(name=name, sequence=sequence, anchor=anchor, scoring_mode=mode,
+                    dmax_angstrom=None, axial_ratio=None, rminor_angstrom=None)
     numbers = {}
     for key in geometry[1:]:
         try:

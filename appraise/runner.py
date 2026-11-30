@@ -28,6 +28,7 @@ from .panel_inputs import chain_groups, chain_ids
 
 # These published jobs use identical inference settings and bytes in the generalized adapter.
 _RELEASE_132_INFERENCE = "b2ar-structure-v1/1824a0c17d1b82eb403a7b280596c10dec007c59a83b6c9afbad5f35cb29c8e6"
+DEFAULT_STARTING_SEED = 42
 
 
 @dataclass(frozen=True)
@@ -36,7 +37,7 @@ class RunConfig:
     engine: str = "auto"
     output_dir: str = "runs/b2ar-demo"
     predictions_per_input: int = 5
-    seed: int = 0
+    seed: int | None = None
     candidates_csv: str | None = None
     receptor_csv: str | None = None
     receptor_name: str | None = None
@@ -47,6 +48,11 @@ class RunConfig:
     japanfold_model: str = "esmfold2-fast"
     japanfold_max_parallel_jobs: int = 1
     japanfold_max_spend_usd: str | float | None = None
+
+    def __post_init__(self):
+        if self.seed is None:
+            fixed_samples = self.example in {"b2ar-saved", "b2ar-reference"} or self.structures_dir is not None
+            object.__setattr__(self, "seed", 0 if fixed_samples else DEFAULT_STARTING_SEED)
 
 
 class RunIssue(Exception):
@@ -582,6 +588,7 @@ def run(config, *, progress=None, japanfold_api_key=None):
                                                 axial_ratio=receptor["axial_ratio"], rminor_angstrom=receptor["rminor_angstrom"])])
                 if "scoring_mode" in receptor:
                     normalized["scoring_mode"] = receptor["scoring_mode"]
+                if receptor["anchor"] == "unanchored":
                     normalized["anchor_site"] = ""
                 _write(root / "receptor.csv", normalized.to_csv(index=False).encode())
                 manifest["config"].update(receptor_csv="receptor.csv", receptor_name=None)
@@ -643,7 +650,9 @@ def run(config, *, progress=None, japanfold_api_key=None):
 def resume(run_dir, *, progress=None, japanfold_api_key=None, japanfold_max_parallel_jobs=None, japanfold_max_spend_usd=None):
     root = Path(run_dir).expanduser().resolve()
     try:
-        config = _read(root / "run_manifest.json")["config"]
+        manifest = _read(root / "run_manifest.json")
+        config = manifest["config"]
+        config.setdefault("seed", manifest.get("settings", {}).get("seed", 0))
         config["output_dir"] = str(root)
         if config.get("candidates_csv"):
             config["candidates_csv"] = str(root / "candidates.csv")

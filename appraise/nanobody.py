@@ -51,6 +51,7 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequenc
     if df.empty:
         raise ValueError("No competition measurements were found. Check the structure directory.")
     mode = receptor.get("scoring_mode", "membrane")
+    version = {"contacts": 1.0, "angle": 1.1, "membrane": 1.2, "soluble": 1.2}[mode]
     if len(names) == 1 and not self_pairs:
         name, = names
         if (len(df) != predictions or df.model_name.nunique() != predictions or set(df.peptide_name) != {name}
@@ -59,8 +60,7 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequenc
             raise ValueError("The single-binder measurements do not match the supplied panel.")
         df["competitor"] = None
         df["receptor_Rminor"] = df.get("model_rminor_angstrom", receptor["rminor_angstrom"])
-        scored = calculate_scores(df, version=1.2, pairwise=False, angle_constraint=mode == "membrane",
-                                  depth_constraint=mode != "contacts")
+        scored = calculate_scores(df, version=version, pairwise=False, angle_constraint=mode != "soluble")
         if not np.isfinite(scored["B_POI"]).all():
             raise ValueError("The single-binder assessment contains an undefined score.")
         scored["Delta_B"] = np.nan
@@ -93,7 +93,7 @@ def evaluate(frame, names, predictions, *, self_pairs, historical=False, sequenc
                 raise ValueError(f"Competitor does not match the input for {model}.")
     df["competitor"] = df["competitors"].map(lambda value: ast.literal_eval(value)[0])
     df["receptor_Rminor"] = df.get("model_rminor_angstrom", receptor["rminor_angstrom"])
-    scored = calculate_scores(df, version=1.2, angle_constraint=mode == "membrane", depth_constraint=mode != "contacts")
+    scored = calculate_scores(df, version=version, angle_constraint=mode != "soluble")
     if not np.isfinite(scored["Delta_B"]).all():
         raise ValueError("One or more structures have an undefined APPRAISE score.")
     means = scored.groupby(["peptide_name", "competitor"], observed=True)["Delta_B"].mean().reset_index()
