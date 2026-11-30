@@ -1,5 +1,11 @@
 # APPRAISE release and validation record
 
+## Example presets and receptor scoring in APPRAISE 1.7.0
+
+The notebook opens on **My own sequences**. **Advanced settings and saved projects → Receptor scoring** lists **Scoring v1.0**, **Scoring v1.1** and **Scoring v1.2** alongside the sequence-only default. Regression checks compared the individual and competitive scores for all three choices with the original functions on the published β₂AR measurements. Fresh predictions use starting seed 42. The JapanFold option includes an expandable account, API key and Colab Secrets guide. [Binder ranking guide](binder-ranking.md) · [Package changes](https://github.com/xz-ding/APPRAISE/pull/20)
+
+Both **Load an example** presets ran through **Preview run → Rank binders** on a standard Colab CPU with the public PyPI package. The starter measured ten published structures, produced 20 observations and ranked Nb6B9 (+39.32 mean ΔB) above Nb80 (−39.32). The six-binder benchmark scored 360 published observations from 180 models. Its order was Nb6B9, Nb6A5, Nb6A9, Nb6A10, Nb6B11, Nb80, with five of five distinct opponents observed for each binder. These two checks submitted zero folding jobs and incurred **USD 0** in JapanFold charges. The public wheel and source archive matched the tested SHA-256 digests. [Verified notebook revision](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/46ac318cfe72f5bce4b3e235012e0b6157107708/Colab_APPRAISE.ipynb) · [PyPI release](https://pypi.org/project/appraise/1.7.0/) · [Release workflow](https://github.com/xz-ding/APPRAISE/actions/runs/46330851886)
+
 ## Custom binder ranking in APPRAISE 1.6
 
 The root notebook opens on an empty receptor and binder panel. Preview shows workload, GPU and provider estimates, and offers Drive checkpoints. Ranking displays comparison coverage, the signed score matrix, and a selectable follow-up CSV. Each competitive structure has a row for every physical chain, with native confidence values and counts for each summary. Detailed controls are available under Advanced. [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [Binder ranking guide](binder-ranking.md)
