@@ -126,6 +126,7 @@ def _results(folder, binders):
             }
         )
         .style.hide(axis="index")
+        .format({"Rank": "{:.0f}", "Mean ΔB": "{:+.2f}", "Mean individual B": "{:.2f}"})
     )
     if len(ranks) > 1:
         display(Image(filename=str(folder / "heatmap.png"), width=min(920, 410 + len(ranks) * 13)))
@@ -388,8 +389,6 @@ class RankingForm:
         self.import_fields.layout.display = "" if self.imported.value else "none"
         self.storage.layout.display = "none"
         self.preview_output.clear_output()
-        self.results_output.clear_output()
-        self.status.value = ""
 
     def show(self):
         from IPython.display import display
@@ -590,6 +589,8 @@ class RankingForm:
             return
         plan = self.plan
         self.launch.disabled = self.preview_button.disabled = True
+        self.results_output.clear_output()
+        self.status.value = ""
         try:
             engine = plan["engine"]
             key = _key() if engine == "japanfold" else None

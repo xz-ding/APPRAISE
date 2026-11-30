@@ -251,3 +251,64 @@ def test_tampered_billing_checkpoint_prevents_new_submissions(provider, tmp_path
     with pytest.raises(japanfold.JapanFoldIssue, match="billing record"):
         dispatch(tmp_path, 200_000)
     assert len(provider.submitted) == 1
+
+
+@pytest.mark.parametrize("rate_increases", [False, True])
+def test_long_panels_refresh_pricing_under_original_cap(tmp_path, provider, monkeypatch, rate_increases):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    started = now
+    quoted_at = []
+    catalog = provider.catalog
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return now
+
+    def next_hour(_seconds):
+        nonlocal now
+        now += timedelta(minutes=61)
+
+    def current_catalog():
+        quoted_at.append(now)
+        response = catalog()
+        if rate_increases and now > started:
+            response["cost"]["price_per_processor_hour"] = 1
+        return response
+
+    monkeypatch.setattr(provider, "catalog", current_catalog)
+    monkeypatch.setattr(japanfold_run, "datetime", Clock)
+    monkeypatch.setattr(japanfold_run.time, "sleep", next_hour)
+    outputs, issue, state = dispatch(tmp_path, 250_000, parallel=1, count=2)
+    assert len(set(quoted_at)) > 1 and provider.max_open == 1
+    assert state["cap_micros"] == 250_000 and state["reserved_micros"] == 0
+    if rate_increases:
+        assert issue.code == "japanfold_budget"
+        assert len(outputs) == len(provider.submitted) == 1
+        assert state["settled_micros"] == 1000
+    else:
+        assert issue is None and len(outputs) == len(provider.submitted) == 4
+        assert state["settled_micros"] == 4000
+
+
+def test_notebook_last_status_line_retains_live_provider_counts(monkeypatch, capsys, tmp_path):
+    from appraise import __main__ as cli
+
+    def fake_run(config, progress):
+        progress({
+            "stage": "japanfold_monitoring", "completed_predictions": 0, "expected_predictions": 10,
+            "elapsed_seconds": 72, "japanfold": {
+                "ready": 4, "predictions": 10, "running": 2, "queued": 0, "active": 2,
+                "parallel_limit": 2, "settled_micros": 5200, "reserved_micros": 225334,
+                "cap_micros": 250000, "over_cap": False, "over_reserve": False, "quote": {},
+            },
+        })
+        return {"status": "complete"}
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    assert cli.main(["run", "--engine", "japanfold", "--output", str(tmp_path),
+                     "--japanfold-max-spend-usd", "0.25"]) == 0
+    visible = capsys.readouterr().err.strip().splitlines()[-1]
+    assert "4/10 ready" in visible and "0.005200 settled" in visible and "0.250000 cap" in visible

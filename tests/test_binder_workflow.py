@@ -170,7 +170,11 @@ def test_form_defaults_preview_invalidates_and_recommends_for_larger_inputs(monk
     assert "Strongly recommended for speed" in capsys.readouterr().out
     assert form.plan["engine"] == "esmfold2-fast" and not form.launch.disabled
     assert form.storage.layout.display == "" and not form.disk.value
+    form.status.value = "Complete · previously ranked panel"
+    form.results_output.append_stdout("Previously ranked binders")
     form.binders.value = ">Single\nMKA"
+    assert form.status.value.startswith("Complete")
+    assert form.results_output.outputs[-1]["text"] == "Previously ranked binders"
     assert form.launch.disabled and form.plan is None
     form.preview()
     assert form.plan["engine"] == "colabfold"
