@@ -1422,7 +1422,7 @@
   "current_release": {
     "version": "1.6.2",
     "as_of": "2026-11-29",
-    "status": "published",
+    "status": "published_and_verified_in_colab",
     "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
     "package_pr": "https://github.com/xz-ding/APPRAISE/pull/18",
     "package_merge": "75e433f9b1bcc6b5b52cfc5c9703d02862c78a3e",
@@ -1531,6 +1531,15 @@
       "file_upload_widget_payload_verified": true,
       "native_file_picker_automated": false
     },
-    "scientific_qualification": "The six-nanobody cohort and criterion are recorded under esmfold2.all_japanfold_benchmark. The speed recommendation does not change that result."
+    "scientific_qualification": "The six-nanobody cohort and criterion are recorded under esmfold2.all_japanfold_benchmark. The speed recommendation does not change that result.",
+    "colab_replay": {
+      "appraise_version": "1.6.2",
+      "source": "public PyPI",
+      "predictions": 10,
+      "settled_micros": 12582,
+      "additional_micros": 0,
+      "same_receipt_set": true,
+      "worker_api_key_supplied": false
+    }
   }
 }
