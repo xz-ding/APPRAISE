@@ -1419,7 +1419,7 @@
     },
     "scientific_qualification": "ESMFold2-Fast remains experimental under the six-nanobody criteria recorded in esmfold2.all_japanfold_benchmark."
   },
-  "current_release": {
+  "previous_release_1_6_2": {
     "version": "1.6.2",
     "as_of": "2026-11-29",
     "status": "published_and_verified_in_colab",
@@ -1541,5 +1541,83 @@
       "same_receipt_set": true,
       "worker_api_key_supplied": false
     }
+  },
+  "current_release": {
+    "version": "1.7.0",
+    "as_of": "2026-11-29",
+    "status": "published_and_verified_in_colab",
+    "plan_sha256": "3337349356d7503966539223616ed40017c56cf653a7e9ae355038ca650a66e2",
+    "package_pr": "https://github.com/xz-ding/APPRAISE/pull/20",
+    "package_merge": "977d418b1f84a11685cb27dd15f041a0b7f39d47",
+    "publication": {
+      "tag": "v1.7.0",
+      "pypi_url": "https://pypi.org/project/appraise/1.7.0/",
+      "workflow": "https://github.com/xz-ding/APPRAISE/actions/runs/46330851886",
+      "sha256": {
+        "appraise-1.7.0-py3-none-any.whl": "b8448ec025a08183dc05fda85a7e77c046623ee3d4ab196ba009d2b1dd3309d3",
+        "appraise-1.7.0.tar.gz": "3e5a1592ca20c0cdb0891445922f8bf22ec631c2b3f9eb6e971b346aa72f5671"
+      }
+    },
+    "root_notebook": "Colab_APPRAISE.ipynb",
+    "public_colab": {
+      "notebook_commit": "46ac318cfe72f5bce4b3e235012e0b6157107708",
+      "notebook_blob": "286f16d70be9d768bade7681bfdf1fcc8f99f84e",
+      "runtime": "standard Colab CPU",
+      "package_source": "PyPI",
+      "default_input": "My own sequences",
+      "fresh_starting_seed": 42,
+      "paper_scoring_options": [
+        "Scoring v1.0",
+        "Scoring v1.1",
+        "Scoring v1.2"
+      ],
+      "japanfold_setup_guide_expanded": true,
+      "folding_jobs_submitted": 0,
+      "japanfold_charge_usd": 0,
+      "examples": [
+        {
+          "preset": "b2ar-saved",
+          "source": "published AlphaFold2-multimer structures",
+          "models": 10,
+          "measurements": 20,
+          "ordered_inputs": 2,
+          "observed_opponents_per_binder": 1,
+          "ranking": [
+            "Nb6B9",
+            "Nb80"
+          ],
+          "displayed_mean_delta_B": [
+            39.32,
+            -39.32
+          ]
+        },
+        {
+          "preset": "b2ar-reference",
+          "source": "published AlphaFold2-multimer measurements",
+          "models": 180,
+          "measurements": 360,
+          "ordered_inputs": 36,
+          "observed_opponents_per_binder": 5,
+          "ranking": [
+            "Nb6B9",
+            "Nb6A5",
+            "Nb6A9",
+            "Nb6A10",
+            "Nb6B11",
+            "Nb80"
+          ],
+          "displayed_mean_delta_B": [
+            37.64,
+            16.78,
+            0.1,
+            -1.92,
+            -11.97,
+            -40.62
+          ]
+        }
+      ]
+    },
+    "cumulative_japanfold_test_spend_usd": 0.219754,
+    "cumulative_japanfold_test_budget_usd": 10
   }
 }

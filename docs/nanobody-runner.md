@@ -7,7 +7,7 @@ Open Colab-APPRAISE, run **Start APPRAISE**, and choose **Load an example** bene
 Install APPRAISE in a Python 3.12 virtual environment. Commands write one JSON result to stdout and progress to stderr.
 
 ```sh
-python -m pip install 'appraise[structures]==1.6.2'
+python -m pip install 'appraise[structures]==1.7.0'
 python -m appraise score --example b2ar-saved --output runs/saved
 python -m appraise resume --run-dir runs/saved
 python -m appraise score --example b2ar-reference --output runs/reference

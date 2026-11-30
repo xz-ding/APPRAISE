@@ -53,6 +53,22 @@ def test_public_entry_opens_empty_form_from_exact_pypi_release(monkeypatch):
     assert namespace["form"] is form and enable.call_count == 1
 
 
+def test_notebook_loads_pinned_form_in_a_kernel_with_an_older_release():
+    code = "".join(json.loads(BOOK.read_text())["cells"][1]["source"])
+    prior = SimpleNamespace(__version__="1.6.2")
+    google_colab = SimpleNamespace(output=SimpleNamespace(enable_custom_widget_manager=Mock()))
+    with (
+        patch.dict(sys.modules, {"appraise": prior, "appraise.old_form": prior, "google.colab": google_colab}),
+        patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)),
+        patch("IPython.display.display"),
+    ):
+        namespace = {}
+        exec(compile(code, "reconnected notebook", "exec"), namespace)
+        assert "appraise.old_form" not in sys.modules
+        assert sys.modules["appraise"].__version__ == __version__
+        assert namespace["form"].seed.value == 42 and namespace["form"].example.value == ""
+
+
 def test_cpu_hosted_runtime_installs_scoring_without_folding(tmp_path):
     with (
         patch("subprocess.run", return_value=subprocess.CompletedProcess([], 0)) as calls,
