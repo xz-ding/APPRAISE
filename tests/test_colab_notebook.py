@@ -24,6 +24,15 @@ def test_readme_opens_the_single_public_notebook():
 def test_public_entry_opens_empty_form_from_exact_pypi_release(monkeypatch):
     book = json.loads(BOOK.read_text())
     assert len(book["cells"]) == 2
+    intro = "".join(book["cells"][0]["source"])
+    assert intro.splitlines()[0] == "# APPRAISE ·\u00a0Rank binders by structure modeling"
+    for link in (
+        "https://www.cell.com/molecular-therapy-family/molecular-therapy/fulltext/S1525-0016(24)00219-3",
+        "https://github.com/xz-ding/APPRAISE", "https://github.com/xz-ding/APPRAISE/issues/new",
+        "mailto:xding@caltech.edu", "mailto:dingxiaozhe@gmail.com", "https://twitter.com/dingxiaozhe?lang=en",
+    ):
+        assert "(" + link + ")" in intro
+    assert "Xiaozhe Ding" in intro
     code = book["cells"][1]
     assert code["metadata"]["cellView"] == "form" and code["outputs"] == []
     assert "nanobody" not in BOOK.read_text().lower() and "b2ar" not in BOOK.read_text().lower()
