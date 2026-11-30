@@ -274,11 +274,15 @@ def predict_all(root, jobs, settings, run_id, key, max_parallel, cap, saved_quot
     stopped = None
     try:
         client = japanfold.Client(key)
+
+        def current_quote(rate):
+            return japanfold.quote(client, settings["protocol"]["model"], max(p.residues for p in predictions),
+                                   len(predictions), max_parallel, cap, account_rate=rate)
+
+        # New submissions use fresh rates. Accepted jobs keep their original reservations.
         rate = _bind_account(root, client, records)
-        # Price changes affect new launches. Existing jobs retain their original reservations.
         try:
-            quote = japanfold.quote(client, settings["protocol"]["model"], max(p.residues for p in predictions),
-                                    len(predictions), max_parallel, cap, account_rate=rate)
+            quote = current_quote(rate)
         except JapanFoldIssue as exc:
             stopped = exc
         update("japanfold_preflight")
@@ -318,14 +322,23 @@ def predict_all(root, jobs, settings, run_id, key, max_parallel, cap, saved_quot
                                                    "A JapanFold charge exceeded its reserved amount or the run cap.",
                                                    "Review the settled JapanFold receipts before starting additional predictions.")
             if datetime.now(timezone.utc) >= deadline:
-                return ready, stopped or JapanFoldIssue("japanfold_wait", "The JapanFold monitoring window ended.", _RESUME)
+                if stopped or unknown:
+                    return ready, stopped or _unknown()
+                rate = _bind_account(root, client, records)
+                try:
+                    quote = current_quote(rate)
+                except JapanFoldIssue as exc:
+                    stopped = exc
+                deadline = datetime.now(timezone.utc) + timedelta(seconds=_WINDOW_SECONDS)
+                update("japanfold_preflight")
             if not stopped and not unknown:
                 headroom = cap - state["settled_micros"] - state["reserved_micros"]
                 reserve = quote["reserve_micros_per_job"]
                 slots = min(max_parallel - state["active"], headroom // reserve)
                 for prediction in pending[:max(0, slots)]:
                     if datetime.now(timezone.utc) >= deadline:
-                        return ready, JapanFoldIssue("japanfold_wait", "The JapanFold monitoring window ended.", _RESUME)
+                        waiting = True  # Reprice before the next submission.
+                        break
                     attempted_now.add(prediction.key)
                     problem = _submit(client, prediction, records, reserve, deadline)
                     update("japanfold_submitted", prediction.key)

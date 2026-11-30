@@ -75,11 +75,12 @@ def main(argv=None):
                   f"{hosted['active']}/{hosted['parallel_limit']} outstanding · "
                   f"USD {hosted['settled_micros'] / 1_000_000:.6f} settled + "
                   f"{hosted['reserved_micros'] / 1_000_000:.6f} reserved "
-                  f"of {hosted['cap_micros'] / 1_000_000:.6f} cap",
+                  f"of {hosted['cap_micros'] / 1_000_000:.6f} cap · {event['elapsed_seconds']:.0f}s",
                   file=sys.stderr, flush=True)
             if hosted["over_cap"] or hosted["over_reserve"]:
                 print("JapanFold reported a charge above the cap or reservation. Further submissions are blocked.",
                       file=sys.stderr, flush=True)
+            return
         print(f"{event['stage']} {event.get('active_input') or ''} "
               f"{event['completed_predictions']}/{event['expected_predictions']} · {event['elapsed_seconds']:.0f}s",
               file=sys.stderr, flush=True)
