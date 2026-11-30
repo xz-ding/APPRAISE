@@ -5,7 +5,7 @@ Rank your protein binders against a receptor of your choice. APPRAISE models eac
 [Open Colab-APPRAISE](https://colab.research.google.com/github/xz-ding/APPRAISE/blob/main/Colab_APPRAISE.ipynb) · [Binder ranking guide](https://github.com/xz-ding/APPRAISE/blob/main/docs/binder-ranking.md)
 
 1. Run **Start APPRAISE**. Paste or upload your receptor sequence and a named binder panel in FASTA or CSV format.
-2. Click **Preview run** to see the number of models, estimated time, Colab compute units and estimated JapanFold charge. Choose your provider and click **Rank binders**. For longer runs, you can save checkpoints to Google Drive.
+2. Choose **Colab GPU** or **JapanFold (paid)**, then click **Preview run** to see the model count, estimated time, Colab compute units and estimated JapanFold charge. For a longer run, select Google Drive checkpoints here. Click **Rank binders**.
 3. Read the ranked table and comparison coverage. In the matrix, blue shows a positive score for the row binder and red shows a negative score. Select binders to download a follow-up CSV with sequences. Expand the competition details to inspect each model's physical chains and confidence.
 
 Bring 1–50 binders. A single binder receives an individual assessment. For more than 10 binders, we strongly recommend parallel JapanFold ESMFold2-Fast for speed. ESMFold2-Fast remains experimental for ranking accuracy. For stability on longer runs, use JapanFold or a paid Colab GPU. Google charges for paid Colab compute. JapanFold bills its own API customers, and the notebook shows its estimate before submission. [Compute estimates and GPU choices](https://github.com/xz-ding/APPRAISE/blob/main/docs/binder-ranking.md#preview-compute) · [Colab plans](https://colab.research.google.com/signup)

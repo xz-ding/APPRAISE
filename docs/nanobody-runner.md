@@ -7,7 +7,7 @@ Open the archived example notebook and choose **Runtime → Run all**. Its defau
 Install APPRAISE in a Python 3.12 virtual environment. Commands write one JSON result to stdout and progress to stderr.
 
 ```sh
-python -m pip install 'appraise[structures]==1.6.1'
+python -m pip install 'appraise[structures]==1.6.2'
 python -m appraise score --example b2ar-saved --output runs/saved
 python -m appraise resume --run-dir runs/saved
 python -m appraise score --example b2ar-reference --output runs/reference
@@ -127,7 +127,8 @@ In the archived example notebook, select a GPU and the desired validation workfl
 | ColabFold2 preview ESMFold2-Fast | The v3.1.20 port with a streamed ESM-C loader ran both orders of the 554-residue competition on a free T4. All ten structures and 20 measurements passed. The five-output protocol uses seeds 0–4 with one sample per seed. [Live validation](implementation-status.md#free-colab-validation) |
 | ColabFold 1.6.3 | AlphaFold2-multimer v2 with templates completed both input orders on a free T4, with ten distinct structures and 20 measurements. The five-output protocol uses five model checkpoints at one seed. Resume reused the first saved structure. [Live validation](implementation-status.md#free-colab-validation) |
 | Legacy AlphaFold2 choices, ESMFold v1, Boltz-1, Chai-1 and external OpenFold3 | The separate manual notebook retains these paths. Boltz-1, Chai-1 and OpenFold3 retain their existing beta status. |
-| JapanFold API folding | ESMFold2-Fast and ESMFold2 Standard for three protein chains. APPRAISE runs analysis locally after hosted predictions finish. [Set up JapanFold](#fold-on-japanfold) |
+| JapanFold API folding | ESMFold2-Fast and ESMFold2 Standard accept protein complexes with separate physical chains. The public Colab test used Fast with three chains. APPRAISE automatically analyzes completed predictions. [Set up JapanFold](#fold-on-japanfold) |
+| Additional JapanFold folding methods (planned) | Extend the same Python and Colab workflow to other compatible protein-complex predictors, with one API key, user-set concurrency and spending limits, progress monitoring and automatic APPRAISE analysis. Each method needs verified chain and confidence mapping before it becomes selectable. |
 
 ### Measured peptide and miniprotein inputs
 
